@@ -220,6 +220,28 @@ th.dz-click:hover{filter:brightness(.93)}
 .esc-limpar:hover{background:var(--azul-bg)}
 
 .cell-aus{display:block;padding:9px 4px;border-radius:5px;font-weight:800;text-align:center}.cell-aus.ferias{background:#e0e7ff;color:#3730a3}.cell-aus.banco{background:#fef3c7;color:#92400e}.aus-badge{display:block;font-size:10px;color:#6d28d9}.aus-item{margin:8px 0;padding:6px;background:#f0f4ff;border-radius:4px}.m-pop{max-height:calc(100vh - 24px);overflow-y:auto}.m-pop input[type=date]{max-width:150px}
+.day-heat-btn{border:1px solid currentColor;border-radius:4px;background:transparent;color:inherit;font:inherit;font-weight:900;cursor:pointer;padding:2px 5px;white-space:nowrap}
+.day-heat-btn:hover{background:rgba(128,160,210,.25)}
+.day-heat-launch{display:block;margin:4px auto 2px;min-height:24px;padding:3px 8px;border-color:var(--azul);background:var(--azul);color:#fff;font-size:11px}
+.day-heat-launch:hover{background:#123667;border-color:#123667}
+.day-ly{display:block;margin-top:3px;font-size:10px;font-weight:800;white-space:nowrap}
+.day-ly[data-missing]{color:#526780}
+.day-heat-btn:focus-visible,.day-heat button:focus-visible,.day-heat summary:focus-visible{outline:2px solid #4088dc;outline-offset:3px}
+.day-heat{position:fixed;inset:0;margin:auto;width:min(680px,calc(100% - 24px));max-height:calc(100dvh - 24px);overflow:auto;padding:20px;border:1px solid var(--border);border-radius:12px;color:#1E2D45;background:#fff;box-shadow:0 12px 48px #10244345}
+.day-heat::backdrop{background:#10244380}
+.day-heat header{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:16px}
+.day-heat h2,.day-heat h3{color:var(--azul)}
+.day-heat h3{margin-bottom:6px;font-size:14px}
+.day-heat button{font:inherit;cursor:pointer}
+.day-heat section+section,.day-heat details{margin-top:18px}
+.day-heat p{margin-top:5px}
+.day-heat-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(65px,1fr));gap:5px;margin:10px 0}
+.day-heat-cell{display:grid;place-items:center;min-height:48px;padding:3px;border-radius:5px;background:var(--cell-bg);color:var(--cell-ink);font-variant-numeric:tabular-nums}
+.day-heat-ly{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:6px;margin-top:8px}
+.day-heat-ly div{background:var(--azul-bg);border-radius:5px;padding:8px}
+.day-heat-ly dd{font-size:15px;font-weight:800}
+.day-heat label{display:block;margin-top:10px}
+.day-heat input{display:block;max-width:100%;margin-top:3px}
 </style>
 </head>
 <body>
@@ -355,6 +377,8 @@ th.dz-click:hover{filter:brightness(.93)}
         </select></div>
       <button type="button" id="btnFiltrar" class="m-btn">Filtrar</button>
       <button type="button" id="btnPdf" class="m-btn m-btn-2" disabled>📄 Exportar escala em PDF</button>
+      <button type="button" id="btnEntrarVendas" class="m-btn m-btn-2" aria-haspopup="dialog">Entrar para ver LY</button>
+      <span id="estadoVendas" class="m-sync" role="status"></span>
       <span id="mSync" class="m-sync" hidden></span>
     </div>
     <div id="mLojas" class="m-lojas" hidden></div>
@@ -364,6 +388,39 @@ th.dz-click:hover{filter:brightness(.93)}
 </div>
 
 </main>
+
+<dialog class="day-heat" id="dayHeat" aria-labelledby="dayHeatTitle">
+  <header>
+    <div><h2 id="dayHeatTitle">Mapa de calor</h2><p id="dayHeatDate"></p></div>
+    <button type="button" class="m-btn m-btn-2" data-close-dialog autofocus>Fechar</button>
+  </header>
+  <section aria-labelledby="dayHeatProfile">
+    <h3 id="dayHeatProfile">Cupons por hora</h3>
+    <div id="dayHeatHours" aria-live="polite"></div>
+  </section>
+  <section id="dayHeatSales" aria-labelledby="dayHeatLyTitle">
+    <h3 id="dayHeatLyTitle">Líquido − troca por data</h3>
+    <p>LY da Bússola · 364 dias antes, no mesmo dia da semana.</p>
+    <dl class="day-heat-ly">
+      <div id="dayHeatCurrentCard"><dt id="dayHeatCurrentLabel">Data selecionada</dt><dd id="dayHeatCurrent">—</dd></div>
+      <div><dt id="dayHeatLyLabel">Data LY</dt><dd id="dayHeatLy">—</dd></div>
+      <div id="dayHeatVariationCard"><dt>Variação vs. LY</dt><dd id="dayHeatVariation">—</dd></div>
+    </dl>
+    <p id="dayHeatLyNote"></p>
+  </section>
+</dialog>
+<dialog class="day-heat" id="lyAcesso" aria-labelledby="lyAcessoTitulo">
+  <header>
+    <h2 id="lyAcessoTitulo">Acesso ao Líquido − troca</h2>
+    <button type="button" class="m-btn m-btn-2" data-close-dialog autofocus>Fechar</button>
+  </header>
+  <form id="lyLogin">
+    <label>E-mail cadastrado <input id="lyEmail" type="email" autocomplete="email" required></label>
+    <button type="submit" class="m-btn">Enviar link de acesso</button>
+  </form>
+  <button type="button" id="lySair" class="m-btn m-btn-2" hidden>Sair do LY</button>
+  <p id="lyLoginStatus" role="status"></p>
+</dialog>
 
 <script>
 // ─── DADOS ───────────────────────────────────────────────────────────────────
@@ -1735,7 +1792,7 @@ window.nav=function(id){
     return {err:[],expl,weeks,c,mesIdx:mm-1};
   }
 
-  function cabecalho(l,c,dt,i,mesIdx){
+  function cabecalho(l,c,dt,i,mesIdx,horario){
     const d=ORDEM[i], k=iso(dt), fora=dt.getMonth()!==mesIdx, esp=ESPECIAIS[k], o=diaEf(l.cod,k), base=baseDia(c,d);
     const cls=d==='SAB'?'th-sab':d==='DOM'?'th-dom':d==='SEX'?'th-sex':'th-seg';
     const fer=(esp&&esp.fer)||(o&&o.mun), tags=[];
@@ -1747,8 +1804,17 @@ window.nav=function(id){
     if(base&&o&&o.time&&!o.fechado) tags.push(`<span class="dz-tag ext">time +${dur(o.time)}</span>`);
     if(esp&&base&&!(o&&o.def)) tags.push(`<span class="dz-tag def">⚠ definir horário</span>`);
     if(fora) tags.unshift(`<span class="dz-tag mes">${NOMES_MES[dt.getMonth()].slice(0,3).toLowerCase()}</span>`);   // dia de outro mês: faz parte da semana e edita normalmente
-    const marca=true;   // todo dia aceita clique, inclusive o que a loja normalmente fecha (pode abrir como dia extra)
-    return `<th class="${cls}${fer?' dz-fer':''}${marca?' dz-click':''}"${marca?` data-mhead="${k}" title="Clique para mudar o horário da loja, aumentar a carga do time ou marcar feriado"`:''}><div>${d} ${ddmm(dt)}</div>${tags.join('')}</th>`;
+    const data = `${d} ${ddmm(dt)}`;
+    const ly = vendasLy(l.cod, k);
+    return `<th class="${cls}${fer?' dz-fer':''} dz-click" data-mhead="${k}">
+      <div>
+        <button type="button" class="day-heat-btn" data-open-day-heat aria-haspopup="dialog" aria-label="Abrir mapa de calor de ${data}">${data}</button>
+        <button type="button" class="day-heat-btn" data-edit-day aria-label="Editar horário · ${data}" title="Editar horário, carga ou feriado">✎</button>
+      </div>
+      ${ly.future?'':`<span class="day-ly" data-day-ly="${k}" title="Líquido − troca em ${heatDateFormat.format(ly.date)}"${ly.value==null?' data-missing':''}>${rotuloLy(ly.value)}</span>`}
+      <button type="button" class="day-heat-btn day-heat-launch" data-day-heat="${k}" ${horario?`data-heat-open="${horario[0]}" data-heat-close="${horario[1]}"`:''}
+        aria-haspopup="dialog" aria-label="Mapa de calor · ${data}">Mapa de calor</button>
+      ${tags.join('')}</th>`;
   }
   // intervalo (CLT): até 4h trabalhadas, sem; de 4h a 6h, 15 min; acima de 6h, 1h. Não conta como hora trabalhada.
   // Mostra a jornada na loja: T1 sai mais tarde; intermediário e T2 chegam mais cedo.
@@ -1776,7 +1842,10 @@ window.nav=function(id){
     if(fech.length) lab+=` · Loja fechada: ${fech.join(', ')} → meta da semana ${dur(Math.max(...wk.colabs.map(co=>co.alvo)))}`;
     let h=`<div style="padding:5px 14px;background:rgba(26,74,138,.06);font-size:10px;font-weight:800;color:var(--azul)">${lab}</div>`;
     h+=`<div class="esc-table"><table><thead><tr><th class="th-col">Colab.</th>`;
-    dias.forEach((dt,i)=>h+=cabecalho(l,c,dt,i,mesIdx));
+    dias.forEach((dt,i)=>{
+      const d = ORDEM[i];
+      h+=cabecalho(l,c,dt,i,mesIdx,wk.full[d] || wk.extraR[d] || wk.winR[d]);
+    });
     h+=`<th style="background:#1A4A8A;color:#fff;text-align:center;white-space:nowrap">⏱ Carga</th></tr></thead><tbody>`;
     wk.colabs.forEach(co=>{
       const nm=(ST.nomes[l.cod]||{})[co.id], ausMes=metaMes(wk.mes,l.cod).ausencias[co.id]||[];
@@ -1863,11 +1932,12 @@ window.nav=function(id){
     const lojas=lojasFiltradas(), bp=document.getElementById('btnPdf'); if(bp) bp.disabled=!lojas.length;
     let H=`<div class="alert al-b" style="margin-bottom:12px"><span class="ico">🗓️</span><div class="txt"><strong>Escala 5×2 de ${nome}</strong> — semanas de DOM a SÁB (os dias de outros meses levam uma etiqueta com o mês e são editados normalmente, pois fazem parte da semana). Cada mês é uma simulação própria: o <strong>quadro e os horários</strong> no topo de cada loja valem só para este mês.
       Regras: 42h, folga só de Seg a Qui, mínimo 2 por turno, domingos intercalados (gerente no domingo com menos consultoras), T1 no início da lista e T2 no fim, gerente no T1 de Seg a Qua e no T2 de Qui a Sáb.
-      <br><strong>Feriados nacionais</strong> começam com a loja fechada; <strong>datas especiais</strong> (vésperas, Carnaval, Corpus Christi) com horário a definir. O botão <strong>"↳ todas as lojas"</strong> copia a configuração da data para todas. <strong>Feriado municipal:</strong> clique no cabeçalho do dia.
-      <br>Semana com loja fechada: o dia fechado é folga extra e a meta da semana perde só o peso daquele dia (ex.: sem uma sexta, 42h → 33h36; sem um sábado de 4h, cai menos). <br><strong>Cabeçalho do dia:</strong> mude o horário da loja (o time acompanha a abertura e o fechamento novos), dê <strong>+X horas para todo o time</strong> ou marque feriado municipal. <strong>Quadrado do dia:</strong> folga/trabalho ou mudar o horário só daquela pessoa — aumentar ou encurtar (ex.: para caber o intervalo no horário da loja); o dia encurtado ganha ↓ e a carga mostra quanto ficou a menos. Dia em <span class="cell-ext" style="min-width:0;padding:0 6px">roxo</span> = aumento de carga, até <strong>12h no dia</strong> (8h + 2h de banco de horas + 2h de hora extra). <strong>Horário na célula</strong> = chegada e saída, já com o intervalo (até 4h sem; de 4h a 6h, 15 min; acima de 6h, o almoço da loja — 1h a 2h, padrão 1h, ajustável em 🍽 Almoço). O intervalo não conta nas 42h: T1 sai mais tarde, quem é do meio e T2 chegam mais cedo. <strong>Coluna G/C:</strong> clique para editar o nome (vale para todos os meses) ou registrar <strong>férias e folga de banco de horas</strong> por período, só neste mês. A ausência retira a pessoa da cobertura sem apagar a escala cadastrada. <strong>Linhas Apoio 1, 2 e 3</strong> (estoquista/ajudante): marque o horário dia a dia — não mudam a escala das consultoras, cada apoio escalado conta <strong>+1 na loja fora do intervalo</strong> (reforça a abertura se entra na abertura, o fechamento se sai no fechamento). Cabeçalho, almoço, datas e apoios são independentes em cada mês. Tudo fica salvo.</div></div>`;
+      <br><strong>Feriados nacionais</strong> começam com a loja fechada; <strong>datas especiais</strong> (vésperas, Carnaval, Corpus Christi) com horário a definir. O botão <strong>"↳ todas as lojas"</strong> copia a configuração da data para todas. Clique em <strong>Mapa de calor</strong> abaixo da data para ver os cupons por hora e o LY.
+      <br>Semana com loja fechada: o dia fechado é folga extra e a meta da semana perde só o peso daquele dia (ex.: sem uma sexta, 42h → 33h36; sem um sábado de 4h, cai menos). <br><strong>Lápis no cabeçalho:</strong> mude o horário da loja (o time acompanha a abertura e o fechamento novos), dê <strong>+X horas para todo o time</strong> ou marque feriado municipal. <strong>Quadrado do dia:</strong> folga/trabalho ou mudar o horário só daquela pessoa — aumentar ou encurtar (ex.: para caber o intervalo no horário da loja); o dia encurtado ganha ↓ e a carga mostra quanto ficou a menos. Dia em <span class="cell-ext" style="min-width:0;padding:0 6px">roxo</span> = aumento de carga, até <strong>12h no dia</strong> (8h + 2h de banco de horas + 2h de hora extra). <strong>Horário na célula</strong> = chegada e saída, já com o intervalo (até 4h sem; de 4h a 6h, 15 min; acima de 6h, o almoço da loja — 1h a 2h, padrão 1h, ajustável em 🍽 Almoço). O intervalo não conta nas 42h: T1 sai mais tarde, quem é do meio e T2 chegam mais cedo. <strong>Coluna G/C:</strong> clique para editar o nome (vale para todos os meses) ou registrar <strong>férias e folga de banco de horas</strong> por período, só neste mês. A ausência retira a pessoa da cobertura sem apagar a escala cadastrada. <strong>Linhas Apoio 1, 2 e 3</strong> (estoquista/ajudante): marque o horário dia a dia — não mudam a escala das consultoras, cada apoio escalado conta <strong>+1 na loja fora do intervalo</strong> (reforça a abertura se entra na abertura, o fechamento se sai no fechamento). Cabeçalho, almoço, datas e apoios são independentes em cada mês. Tudo fica salvo.</div></div>`;
     if(!FIL.sup) H+=`<div class="m-vazio">Escolha a supervisora acima e clique em <strong>Filtrar</strong> para ver as escalas.</div>`;
     lojas.forEach(l=>H+=blocoLoja(MES,l));
     cont.innerHTML=H;
+    carregarVendas();
   }
 
   // persistência: navegador (cache) + Supabase compartilhado (abaixo)
@@ -1971,6 +2041,7 @@ window.nav=function(id){
     try{
       if(!window.supabase) await carregaLib('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js');
       SB=window.supabase.createClient(SB_URL,SB_KEY);
+      conectarVendas(SB);
       await puxar(true); pronto=true; status('✓ Salvo no link','ok');
       SB.channel('escala_lojas').on('postgres_changes',{event:'*',schema:'public',table:'escala_lojas'},pl=>{ if(pl.new&&pl.new.cod&&recebe(pl.new)){ salvarLocal(); atualizar(); } }).subscribe();
       document.addEventListener('visibilitychange',()=>{ if(!document.hidden&&pronto) puxar(false).then(()=>sincronizar()).catch(()=>{}); });
@@ -2011,7 +2082,12 @@ window.nav=function(id){
       (ST.mcfg[MES]||(ST.mcfg[MES]={}))[cod]=clone(r.cfg); salvar(); renderMes(); return;
     }
     const head=tg.closest('[data-mhead]');
-    if(head){ abrirPopDia(head,cod); return; }
+    if(head){
+      const heat = tg.closest('[data-day-heat], [data-open-day-heat]');
+      if(heat) abrirMapaDeCalor(porCod[cod], head.querySelector('[data-day-heat]').dataset);
+      else abrirPopDia(head,cod);
+      return;
+    }
     const nmc=tg.closest('[data-nome]'); if(nmc){ abrirPopNome(nmc,cod); return; }
     const apc=tg.closest('[data-apdia]'); if(apc){ abrirPopApoio(apc,cod); return; }
     const rm=tg.closest('[data-dzrm]');
@@ -2288,6 +2364,251 @@ ${hhmm(H[i][0])}-${hhmm(H[i][1])}\nintervalo ${txtIv(jornadaApoio(l.cod,ai,iso(w
     if(el){ document.querySelectorAll('.sb-item').forEach(x=>x.classList.remove('on')); el.classList.add('on'); }
     if(id!=='mes') document.querySelectorAll('.sb-mes.on').forEach(x=>x.classList.remove('on')); };
   window.renderMes=renderMes;
+
+  const heatDialog = document.getElementById('dayHeat');
+  const heatDays = ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'sábado'];
+  const heatDateFormat = new Intl.DateTimeFormat('pt-BR', {timeZone:'UTC'});
+  const salesDateFormat = new Intl.DateTimeFormat('en-CA', {timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'});
+  const heatNumber = new Intl.NumberFormat('pt-BR', {maximumFractionDigits:2});
+  const heatCurrency = new Intl.NumberFormat('pt-BR', {style:'currency', currency:'BRL'});
+  const heatPercent = new Intl.NumberFormat('pt-BR', {style:'percent', maximumFractionDigits:2});
+  let heatSelection;
+  let dailyNetSales = new Map();
+  let vendasUsuario = null;
+  let vendasRecorte = '';
+  let vendasPedido = 0;
+
+  function parseHeatDate(value){
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+    const date = new Date(value + 'T00:00:00Z');
+    return Number.isFinite(+date) && date.toISOString().slice(0,10) === value ? date : null;
+  }
+
+  function vendasLy(store, key){
+    const date = dataLy(parseHeatDate(key));
+    const lyKey = date.toISOString().slice(0,10);
+    const future = dataDeVendaFutura(lyKey);
+    return {date, future, value:future ? undefined : dailyNetSales.get(`${store}|${lyKey}`)};
+  }
+
+  function dataDeVendaFutura(key){
+    return key > salesDateFormat.format(new Date());
+  }
+
+  function dataLy(date){
+    const ly = new Date(+date);
+    ly.setUTCDate(ly.getUTCDate()-364);
+    return ly;
+  }
+
+  function rotuloLy(value){
+    return value == null ? 'LY —' : `LY ${heatCurrency.format(value)}`;
+  }
+
+  function atualizarLyNaEscala(){
+    document.querySelectorAll('#cMes [data-day-ly]').forEach(label => {
+      const {value} = vendasLy(label.closest('[data-mcod]').dataset.mcod, label.dataset.dayLy);
+      label.textContent = rotuloLy(value);
+      label.toggleAttribute('data-missing', value == null);
+    });
+  }
+
+  function exibirVendas(sales){
+    dailyNetSales = sales;
+    atualizarLyNaEscala();
+    if(heatDialog.open) renderHeatDialog();
+  }
+
+  async function lerVendas(lojas, inicio, fim){
+    const vendas = [];
+    const page = 400;
+    const key = date => date.toISOString().slice(0,10);
+    for(let offset=0;;offset+=page){
+      const {data,error} = await SB.from('escala_vendas_dia')
+        .select('cod_loja,data,receita_liquido_menos_troca').in('cod_loja',lojas)
+        .gte('data',key(inicio)).lte('data',key(fim))
+        .order('cod_loja').order('data').range(offset,offset+page-1);
+      if(error) throw error;
+      vendas.push(...data);
+      if(data.length<page) return vendas;
+    }
+  }
+
+  async function carregarVendas(){
+    const lojas = lojasFiltradas().map(l => l.cod);
+    const chave = vendasUsuario && lojas.length ? `${MES}|${lojas.join(',')}` : '';
+    if(chave === vendasRecorte) return;
+    vendasRecorte = chave;
+    const pedido = ++vendasPedido;
+    exibirVendas(new Map());
+    const estado = document.getElementById('estadoVendas');
+    if(!chave){ estado.textContent = ''; return; }
+    estado.textContent = 'Carregando LY…';
+    const semanas = semanasDoMes(MES);
+    const inicio = parseHeatDate(iso(semanas[0][0]));
+    const fim = parseHeatDate(iso(semanas.at(-1)[6]));
+    try{
+      const periodos = await Promise.all([lerVendas(lojas,inicio,fim), lerVendas(lojas,dataLy(inicio),dataLy(fim))]);
+      if(pedido !== vendasPedido) return;
+      const vendas = periodos.flat();
+      exibirVendas(new Map(vendas.map(r => [`${r.cod_loja}|${r.data}`, Number(r.receita_liquido_menos_troca)])));
+      estado.textContent = vendas.length ? '' : 'Sem vendas disponíveis para o filtro e o acesso atuais.';
+    }catch(error){
+      if(pedido !== vendasPedido) return;
+      vendasRecorte = '';
+      estado.textContent = 'LY indisponível. Clique em Filtrar para tentar novamente.';
+    }
+  }
+
+  function conectarVendas(client){
+    client.auth.onAuthStateChange((_evento, sessao) => {
+      setTimeout(() => {
+        const usuario = sessao?.user.id ?? null;
+        if(usuario === vendasUsuario) return;
+        vendasUsuario = usuario;
+        vendasRecorte = '';
+        vendasPedido++;
+        if(heatDialog.open) heatSelection = {...heatSelection, mapa:undefined};
+        exibirVendas(new Map());
+        if(usuario && heatDialog.open) carregarMapaDeCalor(heatSelection);
+        document.getElementById('estadoVendas').textContent = '';
+        document.getElementById('btnEntrarVendas').textContent = usuario ? 'Acesso ao LY' : 'Entrar para ver LY';
+        document.getElementById('lyLogin').hidden = Boolean(usuario);
+        document.getElementById('lySair').hidden = !usuario;
+        document.getElementById('lyLoginStatus').textContent = '';
+        carregarVendas();
+      },0);
+    });
+  }
+
+  async function carregarMapaDeCalor(selecao){
+    try{
+      const ly = dataLy(selecao.date).toISOString().slice(0,10);
+      const {data,error} = await SB.rpc('escala_mapa_calor',{loja:selecao.store.cod,data_ly:ly});
+      if(error) throw error;
+      selecao.mapa = data;
+    }catch(error){
+      selecao.mapa = 'indisponivel';
+    }
+    if(heatDialog.open && heatSelection === selecao) renderHeatDialog();
+  }
+
+  function renderHeatProfile(mapa, ly, schedule){
+    const target = document.getElementById('dayHeatHours');
+    if(!vendasUsuario){
+      target.textContent = 'Entre com seu e-mail na escala para consultar o mapa de calor.';
+      return;
+    }
+    if(mapa === undefined){
+      target.textContent = 'Carregando cupons por hora…';
+      return;
+    }
+    if(mapa === 'indisponivel'){
+      target.textContent = 'Não foi possível carregar o mapa de calor. Feche e tente abrir novamente.';
+      return;
+    }
+    if(!mapa){
+      target.textContent = 'Sem histórico por hora disponível para esta loja e dia da semana.';
+      return;
+    }
+    const {exato:exact, dias:days, inicio:start, fim:end} = mapa;
+    const hours = new Map(Object.entries(mapa.horas).map(([hour, value]) => [+hour, Number(value)]));
+    const keys = [...hours.keys()];
+    const first = schedule ? Math.floor(schedule[0]/60) : Math.min(...keys);
+    const last = schedule ? Math.ceil(schedule[1]/60)-1 : Math.max(...keys);
+    const peak = Math.max(0, ...keys.filter(hour => hour>=first && hour<=last).map(hour => hours.get(hour)));
+    const description = exact ? `Cupons registrados na data LY de ${heatDateFormat.format(ly)}.`
+      : `Média de cupons por hora em ${days} dia(s) com vendas, de ${heatDateFormat.format(parseHeatDate(start))} a ${heatDateFormat.format(parseHeatDate(end))}. Sem detalhe por hora na data LY.`;
+    const cells = [];
+    const candidates = [];
+    const labelHour = hour => `${String(hour).padStart(2,'0')}:00`;
+    for(let hour = first; hour <= last; hour++){
+      const value = hours.get(hour);
+      const intensity = peak > 0 && value != null ? value / peak : 0;
+      const background = value == null ? '#f0f2f6' : `hsl(213 68% ${96 - intensity * 62}%)`;
+      const ink = intensity > .72 ? '#fff' : '#1e2d45';
+      cells.push(`<div class="day-heat-cell" style="--cell-bg:${background};--cell-ink:${ink}">
+        <span>${labelHour(hour)}</span><strong>${value == null ? '—' : heatNumber.format(value)}</strong></div>`);
+      if(schedule && value != null && hour*60 >= schedule[0] && (hour+1)*60 <= schedule[1]){
+        candidates.push({hour, value});
+      }
+    }
+    candidates.sort((a,b) => a.value - b.value || a.hour - b.hour);
+    const slots = candidates.slice(0,3).map(({hour}) => `${labelHour(hour)}–${labelHour(hour+1)}`).join(', ');
+    const hoursLabel = schedule ? `Horário da escala: ${hhmm(schedule[0])}–${hhmm(schedule[1])}.` : 'Loja fechada na escala deste dia.';
+    target.innerHTML = `<p>${description} ${hoursLabel}</p>
+      <div class="day-heat-grid">${cells.join('')}</div><p>Veja o total ou a média de cupons de cada faixa iniciada no horário indicado. “—” indica faixa sem registro.</p>
+      ${slots ? `<p><strong>Menor volume registrado:</strong> ${slots}. Use como referência para escalonar almoço e lanche, mantendo a cobertura.</p>` : ''}`;
+  }
+
+  function renderHeatDialog(){
+    const {store, key, date, schedule, mapa} = heatSelection;
+    const day = date.getUTCDay();
+    const {date:ly, value:lyValue, future:lyFuture} = vendasLy(store.cod, key);
+    const currentFuture = dataDeVendaFutura(key);
+    const currentValue = currentFuture ? undefined : dailyNetSales.get(`${store.cod}|${key}`);
+    const variation = currentValue == null || lyValue == null || lyValue === 0 ? null : currentValue / lyValue - 1;
+    document.getElementById('dayHeatDate').textContent = `${store.nome} · ${heatDays[day]} · ${heatDateFormat.format(date)}`;
+    document.getElementById('dayHeatSales').hidden = lyFuture;
+    document.getElementById('dayHeatCurrentCard').hidden = currentFuture;
+    document.getElementById('dayHeatVariationCard').hidden = currentFuture;
+    document.getElementById('dayHeatCurrentLabel').textContent = currentFuture ? '' : heatDateFormat.format(date);
+    document.getElementById('dayHeatLyLabel').textContent = lyFuture ? '' : `LY · ${heatDateFormat.format(ly)}`;
+    document.getElementById('dayHeatCurrent').textContent = currentValue == null ? 'Sem dados' : heatCurrency.format(currentValue);
+    document.getElementById('dayHeatLy').textContent = lyValue == null ? 'Sem dados' : heatCurrency.format(lyValue);
+    document.getElementById('dayHeatVariation').textContent = variation == null ? '—' : heatPercent.format(variation);
+    document.getElementById('dayHeatLyNote').textContent = !vendasUsuario ? 'Entre com seu e-mail na escala para consultar o LY.'
+      : currentFuture ? ''
+      : currentValue == null || lyValue == null ? 'A variação precisa de valores para as duas datas.'
+      : lyValue === 0 ? 'Variação indisponível com LY igual a zero.' : '';
+    renderHeatProfile(mapa, ly, schedule);
+  }
+
+  function abrirMapaDeCalor(store, {dayHeat:key, heatOpen, heatClose}){
+    const schedule = heatOpen == null ? null : [+heatOpen, +heatClose];
+    heatSelection = {store, key, date:parseHeatDate(key), schedule};
+    renderHeatDialog();
+    heatDialog.showModal();
+    if(vendasUsuario) carregarMapaDeCalor(heatSelection);
+  }
+
+  document.querySelectorAll('[data-close-dialog]').forEach(button => {
+    button.addEventListener('click', () => button.closest('dialog').close());
+  });
+  document.getElementById('btnEntrarVendas').addEventListener('click', () => document.getElementById('lyAcesso').showModal());
+  document.getElementById('lyLogin').addEventListener('submit', async event => {
+    event.preventDefault();
+    const feedback = document.getElementById('lyLoginStatus');
+    const button = event.submitter;
+    if(!SB){ feedback.textContent = 'O acesso ao LY está indisponível.'; return; }
+    button.disabled = true;
+    try{
+      const {error} = await SB.auth.signInWithOtp({
+        email:document.getElementById('lyEmail').value.trim(),
+        options:{shouldCreateUser:false,emailRedirectTo:location.origin+location.pathname}
+      });
+      if(error) throw error;
+      feedback.textContent = 'Confira seu e-mail para acessar o LY.';
+    }catch(error){
+      feedback.textContent = 'Não foi possível enviar o link. Confira o e-mail cadastrado.';
+    }finally{
+      button.disabled = false;
+    }
+  });
+  document.getElementById('lySair').addEventListener('click', async () => {
+    try{
+      const {error} = await SB.auth.signOut({scope:'local'});
+      if(error) throw error;
+      document.getElementById('lyAcesso').close();
+    }catch(error){
+      document.getElementById('lyLoginStatus').textContent = 'Não foi possível sair do LY.';
+    }
+  });
+  document.addEventListener('visibilitychange', () => {
+    if(document.hidden || !vendasUsuario) return;
+    vendasRecorte = '';
+    carregarVendas();
+  });
 })();
 </script>
 </body>
