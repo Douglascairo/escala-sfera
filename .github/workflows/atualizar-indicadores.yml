@@ -1,6 +1,9 @@
 name: Atualizar indicadores da escala
 
 on:
+  schedule:
+    - cron: '20 6-11 * * *'
+      timezone: America/Sao_Paulo
   repository_dispatch:
     types: [carga-bigquery-concluida]
   workflow_dispatch:
@@ -20,32 +23,53 @@ concurrency:
 
 jobs:
   atualizar:
-    if: github.ref == 'refs/heads/main'
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name != 'schedule' ||
+      (vars.GCP_WORKLOAD_IDENTITY_PROVIDER != '' && vars.GCP_SERVICE_ACCOUNT != ''))
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
+      - name: Validar as credenciais do executor
+        env:
+          GCP_WORKLOAD_IDENTITY_PROVIDER: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          GCP_SERVICE_ACCOUNT: ${{ vars.GCP_SERVICE_ACCOUNT }}
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          missing=()
+          for name in GCP_WORKLOAD_IDENTITY_PROVIDER GCP_SERVICE_ACCOUNT SUPABASE_URL SUPABASE_SERVICE_ROLE_KEY; do
+            [[ -n "${!name}" ]] || missing+=("$name")
+          done
+          if (( ${#missing[@]} )); then
+            echo "::error::Configuração ausente no GitHub Actions: ${missing[*]}"
+            exit 1
+          fi
+
       - uses: actions/checkout@v6
 
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
 
-      - name: Validar a data encerrada pelo BigQuery
+      - name: Definir a data a conferir
         id: periodo
         env:
           DATA_CARGA: ${{ github.event.client_payload.data || inputs.data }}
+          EVENTO: ${{ github.event_name }}
         run: |
           python - <<'PY'
           import os
           from datetime import date, datetime, timedelta
           from zoneinfo import ZoneInfo
 
-          raw = os.environ["DATA_CARGA"]
+          hoje = datetime.now(ZoneInfo("America/Sao_Paulo")).date()
+          raw = (hoje - timedelta(days=1)).isoformat() if os.environ["EVENTO"] == "schedule" else os.environ["DATA_CARGA"]
           try:
               fim = date.fromisoformat(raw)
           except ValueError:
               raise SystemExit("Informe a data da carga no formato AAAA-MM-DD.")
-          if fim.isoformat() != raw or fim >= datetime.now(ZoneInfo("America/Sao_Paulo")).date():
+          if fim.isoformat() != raw or fim >= hoje:
               raise SystemExit("A data da carga deve ser um dia completo em São Paulo.")
           inicio = fim - timedelta(days=13)
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
@@ -60,7 +84,22 @@ jobs:
       - name: Instalar cliente do BigQuery
         run: python -m pip install 'google-cloud-bigquery>=3,<4'
 
+      - name: Verificar se as duas fontes já receberam a data
+        id: origem
+        env:
+          EVENTO: ${{ github.event_name }}
+          FIM: ${{ steps.periodo.outputs.fim }}
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          if [[ "$EVENTO" == "schedule" ]]; then
+            python conferir_indicadores.py --data "$FIM" --pular-se-publicado
+          else
+            python conferir_indicadores.py --data "$FIM"
+          fi
+
       - name: Atualizar vendas e cupons no Supabase
+        if: steps.origem.outputs.pronto == 'true'
         env:
           INICIO: ${{ steps.periodo.outputs.inicio }}
           FIM: ${{ steps.periodo.outputs.fim }}
