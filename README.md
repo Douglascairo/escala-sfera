@@ -69,6 +69,8 @@ A conferência cobriu 20 lojas do recorte da Bússola de 01/12/2026 a
 bateram na precisão do relatório. Valença também ficou sem LY nas duas
 fontes. A 3R Galeria tem dados no código 21484 até 22/10/2026 e no 25321
 a partir de 23/10/2026. A carga mantém o código 21484, usado na escala.
+Caratinga Olegário usa o código 25236 a partir de 29/09/2026 nas fontes.
+A carga reúne os dois períodos sob o código 23453, usado na escala.
 
 ### Gatilho após a carga do BigQuery
 

@@ -17,15 +17,19 @@ PROJECT = "grupo-boticario-501814"
 QUERY = """
   WITH vendas AS (
     SELECT
-      IF(cod_pdv = 25321, 21484, cod_pdv) AS cod_loja,
+      CASE cod_pdv WHEN 25321 THEN 21484 WHEN 25236 THEN 23453 ELSE cod_pdv END AS cod_loja,
       dt_venda AS data,
       CAST(vlr_receita AS NUMERIC) AS receita
     FROM `grupo-boticario-501814.gb_dados_cp19825.vw_gi_receita_consultor_cp19825`
     WHERE dt_venda BETWEEN @inicio AND @fim
-      AND (cod_pdv IN UNNEST(@lojas) OR (cod_pdv = 25321 AND 21484 IN UNNEST(@lojas)))
+      AND (cod_pdv IN UNNEST(@lojas)
+        OR (cod_pdv = 25321 AND 21484 IN UNNEST(@lojas))
+        OR (cod_pdv = 25236 AND 23453 IN UNNEST(@lojas)))
       AND CASE cod_pdv
         WHEN 21484 THEN dt_venda < DATE '2026-10-23'
         WHEN 25321 THEN dt_venda >= DATE '2026-10-23'
+        WHEN 23453 THEN dt_venda < DATE '2026-09-29'
+        WHEN 25236 THEN dt_venda >= DATE '2026-09-29'
         ELSE TRUE
       END
       AND cod_canal_venda = 'LOJ'
