@@ -21,30 +21,27 @@ dia da semana quando falta esse detalhamento. As faixas com menor volume
 registrado ajudam a planejar almoço e lanche dentro do horário da escala. O
 botão com lápis abre o editor de horário, carga e feriado.
 
-Para visualizar o LY, entre com o e-mail cadastrado em **Entrar para ver LY**.
-A escala consulta automaticamente as lojas autorizadas e as datas visíveis.
 O LY usa a data selecionada menos 364 dias, inclusive nas semanas que cruzam
 meses ou anos.
 
-O mesmo acesso libera o mapa de calor da loja automaticamente. Se houver
-cupons da data LY, o mapa abre com esse detalhe. Se faltar, usa os últimos
-365 dias completos para calcular a média do mesmo dia da semana.
+Se houver cupons da data LY, o mapa abre com esse detalhe. Se faltar,
+calcula a média do mesmo dia da semana com os dados de 01/01/2026 a
+31/12/2026 disponíveis para aquela loja.
 
-### Atualização automática do mapa de calor
+### Carga do mapa de calor
 
 - Depois de aplicar `supabase_vendas.sql`, aplique `supabase_mapa_calor.sql`
-  para criar a base de cupons. Ela usa as permissões por loja já configuradas
-  para o LY.
+  para criar a base de cupons e `supabase_mapa_calor_periodo_fixo.sql` para
+  fixar a média de referência.
 - No mesmo executor da carga do LY, rode
   `python sincronizar_mapa_calor.py --inicio 2025-11-30` para a carga inicial.
-  Agende a execução diária sem argumentos após a atualização do BigQuery.
-  O script revisa os últimos 14 dias completos. Use `--conferir` para
-  consultar sem gravar, ou `--inicio` e `--fim` para reprocessar um período.
+  Use `--conferir` para consultar sem gravar ou `--inicio` e `--fim` para
+  reprocessar um período.
 - A base de cupons usa `vw_franqueado_vendas_hora_cp19825`, canal `LOJ` e
   unidade `BOT`, com unidade `QDB` para o PDV 910595. O GitHub Pages recebe
   só o código da escala.
 
-### Atualização automática do LY
+### Carga do LY
 
 1. Aplique `supabase_vendas.sql` no projeto Supabase da escala. Cadastre os
    usuários em Supabase Auth, autorize o endereço da escala como redirecionamento
@@ -56,9 +53,7 @@ cupons da data LY, o mapa abre com esse detalhe. Se faltar, usa os últimos
    `SUPABASE_SERVICE_ROLE_KEY` nesse executor.
 3. Execute a carga inicial com
    `python sincronizar_vendas_ly.py --inicio 2025-11-30`. Com `--conferir`,
-   o script apenas consulta o BigQuery. Agende a execução diária, sem
-   argumentos, depois da atualização da origem. Ela revisa os últimos
-   14 dias completos. Para corrigir um período mais antigo, informe
+   o script apenas consulta o BigQuery. Para corrigir um período, informe
    `--inicio` e `--fim`.
 
 A origem é `vw_gi_receita_consultor_cp19825`, filtrada por tipo de receita 3,
@@ -74,14 +69,15 @@ A carga reúne os dois períodos sob o código 23453, usado na escala.
 
 ### Atualização agendada dos indicadores
 
-O workflow **Atualizar indicadores da escala** roda na `main` às 6h20 e
-repete de hora em hora até 11h20 (São Paulo). Cada tentativa procura dados de
-ontem nas duas fontes do BigQuery antes de atualizar. Se uma fonte ainda não
-tiver registros para a data, não há gravação. Se as duas bases do Supabase já
-tiverem registros para a data, as tentativas restantes dispensam a carga.
+O workflow **Atualizar indicadores da escala** tem uma carga de fechamento
+para 04/01/2027 às 8h20 (São Paulo), limitada a 22/12/2026–01/01/2027.
+O agendamento só executa a carga nessa data. Antes de gravar, confirma que
+as duas fontes já têm registros do dia 02/01/2027, para não confundir a
+ausência de vendas no feriado com atraso no BigQuery.
 
 A aba Actions também permite executar manualmente para uma data encerrada,
-no formato `AAAA-MM-DD`. O processo de origem pode disparar a mesma carga
+no formato `AAAA-MM-DD`. Para repetir o fechamento, indique `2027-01-01`.
+O processo de origem pode disparar a mesma carga
 com `repository_dispatch` do tipo `carga-bigquery-concluida` e
 `client_payload.data` nesse formato.
 
