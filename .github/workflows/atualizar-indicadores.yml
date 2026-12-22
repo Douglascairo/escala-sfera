@@ -2,7 +2,7 @@ name: Atualizar indicadores da escala
 
 on:
   schedule:
-    - cron: '20 6-11 * * *'
+    - cron: '20 8 4 1 *'
       timezone: America/Sao_Paulo
   repository_dispatch:
     types: [carga-bigquery-concluida]
@@ -23,14 +23,45 @@ concurrency:
 
 jobs:
   atualizar:
-    if: >-
-      github.ref == 'refs/heads/main' &&
-      (github.event_name != 'schedule' ||
-      (vars.GCP_WORKLOAD_IDENTITY_PROVIDER != '' && vars.GCP_SERVICE_ACCOUNT != ''))
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
+      - name: Definir a data a conferir
+        id: periodo
+        env:
+          DATA_CARGA: ${{ github.event.client_payload.data || inputs.data }}
+          EVENTO: ${{ github.event_name }}
+        run: |
+          python - <<'PY'
+          import os
+          from datetime import date, datetime, timedelta
+          from zoneinfo import ZoneInfo
+
+          hoje = datetime.now(ZoneInfo("America/Sao_Paulo")).date()
+          agendado = os.environ["EVENTO"] == "schedule"
+          if agendado and hoje != date(2027, 1, 4):
+              print("O agendamento se aplica somente ao fechamento de 2026.")
+              raise SystemExit(0)
+          raw = "2027-01-01" if agendado else os.environ["DATA_CARGA"]
+          try:
+              fim = date.fromisoformat(raw)
+          except ValueError:
+              raise SystemExit("Informe a data da carga no formato AAAA-MM-DD.")
+          if fim.isoformat() != raw or fim >= hoje:
+              raise SystemExit("A data da carga deve ser um dia completo em São Paulo.")
+          fechamento = fim == date(2027, 1, 1)
+          inicio = date(2026, 12, 22) if fechamento else fim - timedelta(days=13)
+          # Consulta um dia posterior ao feriado, que pode não ter movimento.
+          data_origem = date(2027, 1, 2) if fechamento else fim
+          if data_origem >= hoje:
+              raise SystemExit("Aguarde um dia completo após o feriado.")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              output.write(f"executar=true\ninicio={inicio}\nfim={fim}\ndata_origem={data_origem}\n")
+          PY
+
       - name: Validar as credenciais do executor
+        if: steps.periodo.outputs.executar == 'true'
         env:
           GCP_WORKLOAD_IDENTITY_PROVIDER: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
           GCP_SERVICE_ACCOUNT: ${{ vars.GCP_SERVICE_ACCOUNT }}
@@ -47,56 +78,30 @@ jobs:
           fi
 
       - uses: actions/checkout@v6
+        if: steps.periodo.outputs.executar == 'true'
 
       - uses: actions/setup-python@v6
+        if: steps.periodo.outputs.executar == 'true'
         with:
           python-version: '3.12'
 
-      - name: Definir a data a conferir
-        id: periodo
-        env:
-          DATA_CARGA: ${{ github.event.client_payload.data || inputs.data }}
-          EVENTO: ${{ github.event_name }}
-        run: |
-          python - <<'PY'
-          import os
-          from datetime import date, datetime, timedelta
-          from zoneinfo import ZoneInfo
-
-          hoje = datetime.now(ZoneInfo("America/Sao_Paulo")).date()
-          raw = (hoje - timedelta(days=1)).isoformat() if os.environ["EVENTO"] == "schedule" else os.environ["DATA_CARGA"]
-          try:
-              fim = date.fromisoformat(raw)
-          except ValueError:
-              raise SystemExit("Informe a data da carga no formato AAAA-MM-DD.")
-          if fim.isoformat() != raw or fim >= hoje:
-              raise SystemExit("A data da carga deve ser um dia completo em São Paulo.")
-          inicio = fim - timedelta(days=13)
-          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
-              output.write(f"inicio={inicio.isoformat()}\nfim={fim.isoformat()}\n")
-          PY
-
       - uses: google-github-actions/auth@v3
+        if: steps.periodo.outputs.executar == 'true'
         with:
           workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
           service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
 
       - name: Instalar cliente do BigQuery
+        if: steps.periodo.outputs.executar == 'true'
         run: python -m pip install 'google-cloud-bigquery>=3,<4'
 
       - name: Verificar se as duas fontes já receberam a data
+        if: steps.periodo.outputs.executar == 'true'
         id: origem
         env:
-          EVENTO: ${{ github.event_name }}
-          FIM: ${{ steps.periodo.outputs.fim }}
-          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          DATA_ORIGEM: ${{ steps.periodo.outputs.data_origem }}
         run: |
-          if [[ "$EVENTO" == "schedule" ]]; then
-            python conferir_indicadores.py --data "$FIM" --pular-se-publicado
-          else
-            python conferir_indicadores.py --data "$FIM"
-          fi
+          python conferir_indicadores.py --data "$DATA_ORIGEM"
 
       - name: Atualizar vendas e cupons no Supabase
         if: steps.origem.outputs.pronto == 'true'
