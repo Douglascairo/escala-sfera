@@ -72,14 +72,18 @@ a partir de 23/10/2026. A carga mantém o código 21484, usado na escala.
 Caratinga Olegário usa o código 25236 a partir de 29/09/2026 nas fontes.
 A carga reúne os dois períodos sob o código 23453, usado na escala.
 
-### Gatilho após a carga do BigQuery
+### Atualização agendada dos indicadores
 
-O workflow **Atualizar indicadores da escala** roda na `main`. Ao concluir
-com sucesso as duas fontes, o processo de carga deve enviar um
-`repository_dispatch` para este repositório, com tipo
-`carga-bigquery-concluida` e `client_payload.data` no formato `AAAA-MM-DD`.
-Informe a data de vendas finalizada. O workflow também aceita essa data
-em uma execução manual na aba Actions.
+O workflow **Atualizar indicadores da escala** roda na `main` às 6h20 e
+repete de hora em hora até 11h20 (São Paulo). Cada tentativa procura dados de
+ontem nas duas fontes do BigQuery antes de atualizar. Se uma fonte ainda não
+tiver registros para a data, não há gravação. Se as duas bases do Supabase já
+tiverem registros para a data, as tentativas restantes dispensam a carga.
+
+A aba Actions também permite executar manualmente para uma data encerrada,
+no formato `AAAA-MM-DD`. O processo de origem pode disparar a mesma carga
+com `repository_dispatch` do tipo `carga-bigquery-concluida` e
+`client_payload.data` nesse formato.
 
 Configure as variáveis `GCP_WORKLOAD_IDENTITY_PROVIDER`, `GCP_SERVICE_ACCOUNT`
 e `SUPABASE_URL`, e o segredo `SUPABASE_SERVICE_ROLE_KEY` no GitHub Actions.
