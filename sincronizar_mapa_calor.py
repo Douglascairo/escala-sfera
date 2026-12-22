@@ -24,7 +24,8 @@ QUERY = """
         WHEN 25321 THEN dt_venda >= DATE '2026-10-23'
         ELSE TRUE
       END
-      AND cod_canal_venda = 'LOJ' AND cod_unidade = 'BOT'
+      AND cod_canal_venda = 'LOJ'
+      AND cod_unidade = IF(cod_pdv = 910595, 'QDB', 'BOT')
       AND hr_venda BETWEEN 0 AND 23 AND qt_boletos > 0
     GROUP BY 1, 2, 3
   )

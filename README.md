@@ -41,7 +41,8 @@ cupons da data LY, o mapa abre com esse detalhe. Se faltar, usa os últimos
   O script revisa os últimos 14 dias completos. Use `--conferir` para
   consultar sem gravar, ou `--inicio` e `--fim` para reprocessar um período.
 - A base de cupons usa `vw_franqueado_vendas_hora_cp19825`, canal `LOJ` e
-  unidade `BOT`. O GitHub Pages recebe só o código da escala.
+  unidade `BOT`, com unidade `QDB` para o PDV 910595. O GitHub Pages recebe
+  só o código da escala.
 
 ### Atualização automática do LY
 
@@ -61,12 +62,27 @@ cupons da data LY, o mapa abre com esse detalhe. Se faltar, usa os últimos
    `--inicio` e `--fim`.
 
 A origem é `vw_gi_receita_consultor_cp19825`, filtrada por tipo de receita 3,
-canal `LOJ` e unidade `BOT`, com soma de `vlr_receita` por loja e data.
+canal `LOJ` e unidade `BOT`, com unidade `QDB` para o PDV 910595 e soma
+de `vlr_receita` por loja e data.
 A conferência cobriu 20 lojas do recorte da Bússola de 01/12/2026 a
 16/12/2026, com LY de 02/12/2025 a 17/12/2025. Os 39 valores exibidos
 bateram na precisão do relatório. Valença também ficou sem LY nas duas
 fontes. A 3R Galeria tem dados no código 21484 até 22/10/2026 e no 25321
 a partir de 23/10/2026. A carga mantém o código 21484, usado na escala.
+
+### Gatilho após a carga do BigQuery
+
+O workflow **Atualizar indicadores da escala** roda na `main`. Ao concluir
+com sucesso as duas fontes, o processo de carga deve enviar um
+`repository_dispatch` para este repositório, com tipo
+`carga-bigquery-concluida` e `client_payload.data` no formato `AAAA-MM-DD`.
+Informe a data de vendas finalizada. O workflow também aceita essa data
+em uma execução manual na aba Actions.
+
+Configure as variáveis `GCP_WORKLOAD_IDENTITY_PROVIDER`, `GCP_SERVICE_ACCOUNT`
+e `SUPABASE_URL`, e o segredo `SUPABASE_SERVICE_ROLE_KEY` no GitHub Actions.
+A identidade do Google Cloud precisa consultar as duas fontes no BigQuery.
+O vínculo OIDC deve aceitar apenas o repositório e a branch `main`.
 
 ## Cuidados com os dados
 

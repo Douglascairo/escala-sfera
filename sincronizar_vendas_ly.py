@@ -29,7 +29,7 @@ QUERY = """
         ELSE TRUE
       END
       AND cod_canal_venda = 'LOJ'
-      AND cod_unidade = 'BOT'
+      AND cod_unidade = IF(cod_pdv = 910595, 'QDB', 'BOT')
       AND cod_tipo_receita = '3'
   )
   SELECT cod_loja, data, ROUND(SUM(receita), 2) AS receita_liquido_menos_troca
