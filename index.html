@@ -377,7 +377,6 @@ th.dz-click:hover{filter:brightness(.93)}
         </select></div>
       <button type="button" id="btnFiltrar" class="m-btn">Filtrar</button>
       <button type="button" id="btnPdf" class="m-btn m-btn-2" disabled>📄 Exportar escala em PDF</button>
-      <button type="button" id="btnEntrarVendas" class="m-btn m-btn-2" aria-haspopup="dialog">Entrar para ver LY</button>
       <span id="estadoVendas" class="m-sync" role="status"></span>
       <span id="mSync" class="m-sync" hidden></span>
     </div>
@@ -409,19 +408,6 @@ th.dz-click:hover{filter:brightness(.93)}
     <p id="dayHeatLyNote"></p>
   </section>
 </dialog>
-<dialog class="day-heat" id="lyAcesso" aria-labelledby="lyAcessoTitulo">
-  <header>
-    <h2 id="lyAcessoTitulo">Acesso ao Líquido − troca</h2>
-    <button type="button" class="m-btn m-btn-2" data-close-dialog autofocus>Fechar</button>
-  </header>
-  <form id="lyLogin">
-    <label>E-mail cadastrado <input id="lyEmail" type="email" autocomplete="email" required></label>
-    <button type="submit" class="m-btn">Enviar link de acesso</button>
-  </form>
-  <button type="button" id="lySair" class="m-btn m-btn-2" hidden>Sair do LY</button>
-  <p id="lyLoginStatus" role="status"></p>
-</dialog>
-
 <script>
 // ─── DADOS ───────────────────────────────────────────────────────────────────
 const LOJAS=[{"cod": 21476, "nome": "MISTER", "sup": "CANTIERI", "dom": false, "gc": false, "sh": false, "h6": 5, "h5": 6, "h5_40": 6, "delta": 1, "delta_40": 1, "cons": 4}, {"cod": 21477, "nome": "HALFELD", "sup": "CANTIERI", "dom": false, "gc": false, "sh": false, "h6": 9, "h5": 9, "h5_40": 9, "delta": 0, "delta_40": 0, "cons": 8}, {"cod": 21478, "nome": "CARREFOUR MG", "sup": "CANTIERI", "dom": true, "gc": false, "sh": true, "h6": 5, "h5": 6, "h5_40": 6, "delta": 1, "delta_40": 1, "cons": 4}, {"cod": 21479, "nome": "ST CRUZ", "sup": "CANTIERI", "dom": false, "gc": false, "sh": false, "h6": 4, "h5": 4, "h5_40": 4, "delta": 0, "delta_40": 0, "cons": 3}, {"cod": 21480, "nome": "ALAMEDA", "sup": "CANTIERI", "dom": false, "gc": false, "sh": false, "h6": 4, "h5": 4, "h5_40": 4, "delta": 0, "delta_40": 0, "cons": 3}, {"cod": 21468, "nome": "INDEPENDENCIA", "sup": "CANTIERI", "dom": true, "gc": false, "sh": true, "h6": 7, "h5": 8, "h5_40": 8, "delta": 1, "delta_40": 1, "cons": 6}, {"cod": 21481, "nome": "MARECHAL", "sup": "CANTIERI", "dom": false, "gc": false, "sh": false, "h6": 7, "h5": 8, "h5_40": 8, "delta": 1, "delta_40": 1, "cons": 6}, {"cod": 21482, "nome": "JARDIM NORTE", "sup": "CANTIERI", "dom": true, "gc": false, "sh": true, "h6": 9, "h5": 9, "h5_40": 9, "delta": 0, "delta_40": 0, "cons": 8}, {"cod": 21484, "nome": "GALERIA", "sup": "CANTIERI", "dom": false, "gc": true, "sh": false, "h6": 5, "h5": 6, "h5_40": 6, "delta": 1, "delta_40": 1, "cons": 4}, {"cod": 21486, "nome": "QUIOSQUE 3 RIOS", "sup": "CANTIERI", "dom": false, "gc": true, "sh": false, "h6": 5, "h5": 6, "h5_40": 6, "delta": 1, "delta_40": 1, "cons": 4}, {"cod": 23316, "nome": "CARANDAÍ", "sup": "CANTIERI", "dom": false, "gc": false, "sh": false, "h6": 4, "h5": 4, "h5_40": 4, "delta": 0, "delta_40": 0, "cons": 3}, {"cod": 23317, "nome": "BARROSO", "sup": "CANTIERI", "dom": false, "gc": false, "sh": false, "h6": 3, "h5": 3, "h5_40": 3, "delta": 0, "delta_40": 0, "cons": 2}, {"cod": 23295, "nome": "ST DUMONT", "sup": "CANTIERI", "dom": false, "gc": false, "sh": false, "h6": 5, "h5": 5, "h5_40": 5, "delta": 0, "delta_40": 0, "cons": 4}, {"cod": 23453, "nome": "CARATINGA OLEG.", "sup": "LEIDI", "dom": false, "gc": false, "sh": false, "h6": 7, "h5": 7, "h5_40": 7, "delta": 0, "delta_40": 0, "cons": 6}, {"cod": 23435, "nome": "CARATINGA R.S.", "sup": "LEIDI", "dom": false, "gc": false, "sh": false, "h6": 6, "h5": 6, "h5_40": 6, "delta": 0, "delta_40": 0, "cons": 5}, {"cod": 23434, "nome": "INHAPIM", "sup": "LEIDI", "dom": false, "gc": false, "sh": false, "h6": 3, "h5": 3, "h5_40": 3, "delta": 0, "delta_40": 0, "cons": 2}, {"cod": 22553, "nome": "IPANEMA", "sup": "LEIDI", "dom": false, "gc": false, "sh": false, "h6": 4, "h5": 4, "h5_40": 4, "delta": 0, "delta_40": 0, "cons": 3}, {"cod": 22552, "nome": "RAUL SOARES", "sup": "LEIDI", "dom": false, "gc": false, "sh": false, "h6": 3, "h5": 3, "h5_40": 3, "delta": 0, "delta_40": 0, "cons": 2}, {"cod": 24064, "nome": "AIMORÉS", "sup": "LEIDI", "dom": false, "gc": false, "sh": false, "h6": 4, "h5": 4, "h5_40": 4, "delta": 0, "delta_40": 0, "cons": 3}, {"cod": 23452, "nome": "CARANGOLA", "sup": "MAFORTES", "dom": false, "gc": false, "sh": false, "h6": 4, "h5": 4, "h5_40": 4, "delta": 0, "delta_40": 0, "cons": 3}, {"cod": 23451, "nome": "ESPERA FELIZ", "sup": "MAFORTES", "dom": false, "gc": false, "sh": false, "h6": 3, "h5": 3, "h5_40": 3, "delta": 0, "delta_40": 0, "cons": 2}, {"cod": 22586, "nome": "LEOPOLDINA", "sup": "MAFORTES", "dom": false, "gc": false, "sh": false, "h6": 4, "h5": 4, "h5_40": 4, "delta": 0, "delta_40": 0, "cons": 3}, {"cod": 22554, "nome": "ALÉM PARAÍBA", "sup": "MAFORTES", "dom": false, "gc": false, "sh": false, "h6": 4, "h5": 4, "h5_40": 4, "delta": 0, "delta_40": 0, "cons": 3}, {"cod": 22561, "nome": "MANHUMIRIM", "sup": "MAFORTES", "dom": false, "gc": false, "sh": false, "h6": 4, "h5": 4, "h5_40": 4, "delta": 0, "delta_40": 0, "cons": 3}, {"cod": 22562, "nome": "MANHUAÇU", "sup": "MAFORTES", "dom": false, "gc": false, "sh": false, "h6": 7, "h5": 7, "h5_40": 7, "delta": 0, "delta_40": 0, "cons": 6}, {"cod": 19836, "nome": "RODO", "sup": "MIRELE", "dom": false, "gc": false, "sh": false, "h6": 5, "h5": 6, "h5_40": 6, "delta": 1, "delta_40": 1, "cons": 4}, {"cod": 19837, "nome": "CARREFOUR RJ", "sup": "MIRELE", "dom": true, "gc": true, "sh": true, "h6": 5, "h5": 6, "h5_40": 6, "delta": 1, "delta_40": 1, "cons": 4}, {"cod": 19847, "nome": "GUANABARA", "sup": "MIRELE", "dom": true, "gc": false, "sh": true, "h6": 6, "h5": 6, "h5_40": 6, "delta": 0, "delta_40": 0, "cons": 5}, {"cod": 19939, "nome": "SÃO GONÇALO SH.", "sup": "MIRELE", "dom": true, "gc": false, "sh": true, "h6": 7, "h5": 8, "h5_40": 8, "delta": 1, "delta_40": 1, "cons": 6}, {"cod": 19985, "nome": "PARTAGE", "sup": "MIRELE", "dom": true, "gc": false, "sh": true, "h6": 7, "h5": 8, "h5_40": 8, "delta": 1, "delta_40": 1, "cons": 6}, {"cod": 20025, "nome": "ALCANTARA", "sup": "MIRELE", "dom": false, "gc": true, "sh": false, "h6": 9, "h5": 9, "h5_40": 9, "delta": 0, "delta_40": 0, "cons": 8}, {"cod": 20460, "nome": "NORTE 1", "sup": "ALINE", "dom": true, "gc": false, "sh": true, "h6": 9, "h5": 9, "h5_40": 9, "delta": 0, "delta_40": 0, "cons": 8}, {"cod": 20502, "nome": "NORTE 2", "sup": "ALINE", "dom": true, "gc": false, "sh": true, "h6": 11, "h5": 11, "h5_40": 11, "delta": 0, "delta_40": 0, "cons": 10}, {"cod": 20738, "nome": "POLO 1", "sup": "ALINE", "dom": false, "gc": true, "sh": false, "h6": 5, "h5": 6, "h5_40": 6, "delta": 1, "delta_40": 1, "cons": 4}, {"cod": 20739, "nome": "SHOP MADUREIRA", "sup": "ALINE", "dom": true, "gc": false, "sh": true, "h6": 8, "h5": 8, "h5_40": 8, "delta": 0, "delta_40": 0, "cons": 7}, {"cod": 20782, "nome": "SULACAP", "sup": "ALINE", "dom": true, "gc": false, "sh": true, "h6": 7, "h5": 8, "h5_40": 8, "delta": 1, "delta_40": 1, "cons": 6}, {"cod": 20786, "nome": "MERCADÃO", "sup": "ALINE", "dom": false, "gc": true, "sh": false, "h6": 4, "h5": 4, "h5_40": 4, "delta": 0, "delta_40": 0, "cons": 3}, {"cod": 20902, "nome": "CALÇADÃO", "sup": "ALINE", "dom": false, "gc": false, "sh": false, "h6": 6, "h5": 6, "h5_40": 6, "delta": 0, "delta_40": 0, "cons": 5}, {"cod": 21070, "nome": "VALQUEIRE", "sup": "ALINE", "dom": false, "gc": true, "sh": false, "h6": 5, "h5": 6, "h5_40": 6, "delta": 1, "delta_40": 1, "cons": 4}, {"cod": 24128, "nome": "GUANABARA C.", "sup": "ALINE", "dom": true, "gc": true, "sh": true, "h6": 5, "h5": 6, "h5_40": 6, "delta": 1, "delta_40": 1, "cons": 4}, {"cod": 910595, "nome": "QDB", "sup": "ALINE", "dom": true, "gc": false, "sh": true, "h6": 6, "h5": 8, "h5_40": 8, "delta": 2, "delta_40": 2, "cons": 5}];
@@ -2041,8 +2027,8 @@ window.nav=function(id){
     try{
       if(!window.supabase) await carregaLib('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js');
       SB=window.supabase.createClient(SB_URL,SB_KEY);
-      conectarVendas(SB);
       await puxar(true); pronto=true; status('✓ Salvo no link','ok');
+      carregarVendas();
       SB.channel('escala_lojas').on('postgres_changes',{event:'*',schema:'public',table:'escala_lojas'},pl=>{ if(pl.new&&pl.new.cod&&recebe(pl.new)){ salvarLocal(); atualizar(); } }).subscribe();
       document.addEventListener('visibilitychange',()=>{ if(!document.hidden&&pronto) puxar(false).then(()=>sincronizar()).catch(()=>{}); });
     }catch(e){
@@ -2374,7 +2360,6 @@ ${hhmm(H[i][0])}-${hhmm(H[i][1])}\nintervalo ${txtIv(jornadaApoio(l.cod,ai,iso(w
   const heatPercent = new Intl.NumberFormat('pt-BR', {style:'percent', maximumFractionDigits:2});
   let heatSelection;
   let dailyNetSales = new Map();
-  let vendasUsuario = null;
   let vendasRecorte = '';
   let vendasPedido = 0;
 
@@ -2436,7 +2421,7 @@ ${hhmm(H[i][0])}-${hhmm(H[i][1])}\nintervalo ${txtIv(jornadaApoio(l.cod,ai,iso(w
 
   async function carregarVendas(){
     const lojas = lojasFiltradas().map(l => l.cod);
-    const chave = vendasUsuario && lojas.length ? `${MES}|${lojas.join(',')}` : '';
+    const chave = SB && lojas.length ? `${MES}|${lojas.join(',')}` : '';
     if(chave === vendasRecorte) return;
     vendasRecorte = chave;
     const pedido = ++vendasPedido;
@@ -2452,33 +2437,12 @@ ${hhmm(H[i][0])}-${hhmm(H[i][1])}\nintervalo ${txtIv(jornadaApoio(l.cod,ai,iso(w
       if(pedido !== vendasPedido) return;
       const vendas = periodos.flat();
       exibirVendas(new Map(vendas.map(r => [`${r.cod_loja}|${r.data}`, Number(r.receita_liquido_menos_troca)])));
-      estado.textContent = vendas.length ? '' : 'Sem vendas disponíveis para o filtro e o acesso atuais.';
+      estado.textContent = vendas.length ? '' : 'Sem vendas disponíveis para este filtro.';
     }catch(error){
       if(pedido !== vendasPedido) return;
       vendasRecorte = '';
       estado.textContent = 'LY indisponível. Clique em Filtrar para tentar novamente.';
     }
-  }
-
-  function conectarVendas(client){
-    client.auth.onAuthStateChange((_evento, sessao) => {
-      setTimeout(() => {
-        const usuario = sessao?.user.id ?? null;
-        if(usuario === vendasUsuario) return;
-        vendasUsuario = usuario;
-        vendasRecorte = '';
-        vendasPedido++;
-        if(heatDialog.open) heatSelection = {...heatSelection, mapa:undefined};
-        exibirVendas(new Map());
-        if(usuario && heatDialog.open) carregarMapaDeCalor(heatSelection);
-        document.getElementById('estadoVendas').textContent = '';
-        document.getElementById('btnEntrarVendas').textContent = usuario ? 'Acesso ao LY' : 'Entrar para ver LY';
-        document.getElementById('lyLogin').hidden = Boolean(usuario);
-        document.getElementById('lySair').hidden = !usuario;
-        document.getElementById('lyLoginStatus').textContent = '';
-        carregarVendas();
-      },0);
-    });
   }
 
   async function carregarMapaDeCalor(selecao){
@@ -2495,10 +2459,6 @@ ${hhmm(H[i][0])}-${hhmm(H[i][1])}\nintervalo ${txtIv(jornadaApoio(l.cod,ai,iso(w
 
   function renderHeatProfile(mapa, ly, schedule){
     const target = document.getElementById('dayHeatHours');
-    if(!vendasUsuario){
-      target.textContent = 'Entre com seu e-mail na escala para consultar o mapa de calor.';
-      return;
-    }
     if(mapa === undefined){
       target.textContent = 'Carregando cupons por hora…';
       return;
@@ -2557,8 +2517,7 @@ ${hhmm(H[i][0])}-${hhmm(H[i][1])}\nintervalo ${txtIv(jornadaApoio(l.cod,ai,iso(w
     document.getElementById('dayHeatCurrent').textContent = currentValue == null ? 'Sem dados' : heatCurrency.format(currentValue);
     document.getElementById('dayHeatLy').textContent = lyValue == null ? 'Sem dados' : heatCurrency.format(lyValue);
     document.getElementById('dayHeatVariation').textContent = variation == null ? '—' : heatPercent.format(variation);
-    document.getElementById('dayHeatLyNote').textContent = !vendasUsuario ? 'Entre com seu e-mail na escala para consultar o LY.'
-      : currentFuture ? ''
+    document.getElementById('dayHeatLyNote').textContent = currentFuture ? ''
       : currentValue == null || lyValue == null ? 'A variação precisa de valores para as duas datas.'
       : lyValue === 0 ? 'Variação indisponível com LY igual a zero.' : '';
     renderHeatProfile(mapa, ly, schedule);
@@ -2569,43 +2528,14 @@ ${hhmm(H[i][0])}-${hhmm(H[i][1])}\nintervalo ${txtIv(jornadaApoio(l.cod,ai,iso(w
     heatSelection = {store, key, date:parseHeatDate(key), schedule};
     renderHeatDialog();
     heatDialog.showModal();
-    if(vendasUsuario) carregarMapaDeCalor(heatSelection);
+    carregarMapaDeCalor(heatSelection);
   }
 
   document.querySelectorAll('[data-close-dialog]').forEach(button => {
     button.addEventListener('click', () => button.closest('dialog').close());
   });
-  document.getElementById('btnEntrarVendas').addEventListener('click', () => document.getElementById('lyAcesso').showModal());
-  document.getElementById('lyLogin').addEventListener('submit', async event => {
-    event.preventDefault();
-    const feedback = document.getElementById('lyLoginStatus');
-    const button = event.submitter;
-    if(!SB){ feedback.textContent = 'O acesso ao LY está indisponível.'; return; }
-    button.disabled = true;
-    try{
-      const {error} = await SB.auth.signInWithOtp({
-        email:document.getElementById('lyEmail').value.trim(),
-        options:{shouldCreateUser:false,emailRedirectTo:location.origin+location.pathname}
-      });
-      if(error) throw error;
-      feedback.textContent = 'Confira seu e-mail para acessar o LY.';
-    }catch(error){
-      feedback.textContent = 'Não foi possível enviar o link. Confira o e-mail cadastrado.';
-    }finally{
-      button.disabled = false;
-    }
-  });
-  document.getElementById('lySair').addEventListener('click', async () => {
-    try{
-      const {error} = await SB.auth.signOut({scope:'local'});
-      if(error) throw error;
-      document.getElementById('lyAcesso').close();
-    }catch(error){
-      document.getElementById('lyLoginStatus').textContent = 'Não foi possível sair do LY.';
-    }
-  });
   document.addEventListener('visibilitychange', () => {
-    if(document.hidden || !vendasUsuario) return;
+    if(document.hidden || !SB) return;
     vendasRecorte = '';
     carregarVendas();
   });
