@@ -1,0 +1,71 @@
+name: Atualizar indicadores da escala
+
+on:
+  repository_dispatch:
+    types: [carga-bigquery-concluida]
+  workflow_dispatch:
+    inputs:
+      data:
+        description: Última data de vendas já carregada nas duas fontes (AAAA-MM-DD)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: indicadores-escala-producao
+  cancel-in-progress: false
+
+jobs:
+  atualizar:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Validar a data encerrada pelo BigQuery
+        id: periodo
+        env:
+          DATA_CARGA: ${{ github.event.client_payload.data || inputs.data }}
+        run: |
+          python - <<'PY'
+          import os
+          from datetime import date, datetime, timedelta
+          from zoneinfo import ZoneInfo
+
+          raw = os.environ["DATA_CARGA"]
+          try:
+              fim = date.fromisoformat(raw)
+          except ValueError:
+              raise SystemExit("Informe a data da carga no formato AAAA-MM-DD.")
+          if fim.isoformat() != raw or fim >= datetime.now(ZoneInfo("America/Sao_Paulo")).date():
+              raise SystemExit("A data da carga deve ser um dia completo em São Paulo.")
+          inicio = fim - timedelta(days=13)
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              output.write(f"inicio={inicio.isoformat()}\nfim={fim.isoformat()}\n")
+          PY
+
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+
+      - name: Instalar cliente do BigQuery
+        run: python -m pip install 'google-cloud-bigquery>=3,<4'
+
+      - name: Atualizar vendas e cupons no Supabase
+        env:
+          INICIO: ${{ steps.periodo.outputs.inicio }}
+          FIM: ${{ steps.periodo.outputs.fim }}
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          python sincronizar_vendas_ly.py --inicio "$INICIO" --fim "$FIM"
+          python sincronizar_mapa_calor.py --inicio "$INICIO" --fim "$FIM"
