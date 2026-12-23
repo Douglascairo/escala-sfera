@@ -54,7 +54,11 @@
     try {
       const {error} = await client.auth.signInWithOAuth({
         provider: 'azure',
-        options: {scopes: 'email', redirectTo: retorno}
+        options: {
+          scopes: 'email',
+          redirectTo: retorno,
+          queryParams: {prompt: 'select_account'}
+        }
       });
       if (error) throw error;
     } catch {
