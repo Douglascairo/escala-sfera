@@ -992,13 +992,12 @@ window.nav=function(id){
   }
   const setTxt=(id,v)=>{const e=document.getElementById(id); if(e)e.textContent=v;};
 
-  let chartFin;
   function renderFinLive(){
     const cv=document.getElementById('chartFin'); if(!cv||typeof Chart==='undefined')return;
     const sups=['CANTIERI','LEIDI','DOUGLAS','MIRELE','ALINE'];
     const deltas=sups.map(s=>LOJAS.filter(l=>l.sup===s).reduce((a,l)=>a+(nde(l)-l.h6),0));
-    if(chartFin)chartFin.destroy();
-    chartFin=new Chart(cv,{type:'bar',data:{labels:sups,datasets:[{label:'Δ colaboradores',data:deltas,
+    Chart.getChart(cv)?.destroy();
+    new Chart(cv,{type:'bar',data:{labels:sups,datasets:[{label:'Δ colaboradores',data:deltas,
       backgroundColor:['#DBEAFE','#EDE9FE','#FEF3C7','#D1FAE5','#FCE7F3'],
       borderColor:['#1D4ED8','#6D28D9','#92400E','#065F46','#9D174D'],borderWidth:2,borderRadius:6}]},
       options:{responsive:true,plugins:{legend:{display:false}},scales:{y:{ticks:{stepSize:1},grid:{color:'#EEF2FF'}},x:{grid:{display:false}}}}});
