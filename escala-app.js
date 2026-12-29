@@ -845,7 +845,7 @@ window.nav=function(id){
 
   function montar(l){
     const c=cfg(l), m=c.n>4?2:1, ids=Array.from({length:c.n},(_,i)=>i+1);
-    const bad=[]; const chk=(r,nm)=>{if(r&&r[1]<=r[0])bad.push(nm);};
+    const bad=[]; const chk=(r,nm)=>{if(r&&(!r.every(Number.isFinite)||r[1]<=r[0]))bad.push(nm);};
     chk(c.wd,'Seg–Sex'); if(c.sat)chk(c.sat,'Sábado'); if(c.sun)chk(c.sun,'Domingo');
     if(c.n<1)return{err:['Quadro inválido: informe ao menos 1 colaborador.'],weeks:[]};
     if(bad.length)return{err:[`Horário inválido em ${bad.join(', ')}: o fechamento precisa ser depois da abertura.`],weeks:[]};
@@ -1145,6 +1145,31 @@ window.nav=function(id){
     return r;
   }
   const cfgMes=(mes,l)=>metaMes(mes,l.cod).cfg;
+  const domDaData=k=>{const d=new Date(k+'T12:00:00');return iso(new Date(d.getFullYear(),d.getMonth(),d.getDate()-d.getDay(),12));};
+  function metaSemana(mes,cod,dom){
+    const r=metaMes(mes,cod), base={cfg:r.cfg,alm:r.alm,almApoio:r.almApoio};
+    const anteriores=Object.keys(r.semanas||{}).filter(k=>k<=dom).sort();
+    return anteriores.length?r.semanas[anteriores.at(-1)]:base;
+  }
+  const cfgSemana=(mes,l,dom)=>metaSemana(mes,l.cod,dom).cfg;
+  const almSemana=(mes,cod,dom)=>{const v=+metaSemana(mes,cod,dom).alm;return v>=60&&v<=120?v:60;};
+  function editarSemana(mes,cod,dom){
+    const r=metaMes(mes,cod); r.semanas=r.semanas||{};
+    const ds=semanasDoMes(mes).map(x=>iso(x[0]));
+    if(!ds.includes(dom))throw new Error('Semana fora do mês');
+    const faltantes=ds.filter(k=>!r.semanas[k]).map(k=>[k,clone(metaSemana(mes,cod,k))]);
+    faltantes.forEach(([k,v])=>{r.semanas[k]=v;});
+    return r.semanas[dom];
+  }
+  function copiarSemanaAnterior(mes,cod,dom){
+    const ds=semanasDoMes(mes).map(x=>iso(x[0])), i=ds.indexOf(dom);
+    if(i<0)return;
+    let ant;
+    if(i>0)ant=metaSemana(mes,cod,ds[i-1]);
+    else {const [a,m]=mes.split('-').map(Number),anterior=iso(new Date(a,m-2,1,12)).slice(0,7),ws=semanasDoMes(anterior);ant=ST.mensal[anterior]?.[cod]?metaSemana(anterior,cod,iso(ws.at(-1)[0])):metaSemana(mes,cod,dom);}
+    const v=clone(ant), r=editarSemana(mes,cod,dom);
+    r.cfg=clone(v.cfg);r.alm=v.alm;if(v.almApoio!=null)r.almApoio=v.almApoio;else delete r.almApoio;
+  }
   const diasMes=(cod,mes=MES)=>{const r=metaMes(mes,cod);return r.dias||(r.dias={});};
   const limiteMes=mes=>{const[a,m]=mes.split('-').map(Number);return [mes+'-01',iso(new Date(a,m,0,12))];};
   function ausenciaEm(mes,cod,id,data){return (metaMes(mes,cod).ausencias[id]||[]).find(a=>a.inicio<=data&&a.fim>=data)||null;}
@@ -1173,7 +1198,7 @@ window.nav=function(id){
     ORDEM.forEach(d=>{
       const aus=wk.colabs.filter(co=>co.aus[d]); const W=wk.full[d]||wk.extraR[d]||wk.winR[d]; if(!aus.length||!W)return;
       const presentes=wk.colabs.filter(co=>co.place[d]&&(co.work.has(d)||(co.xd&&co.xd.has(d))));
-      const min=cfgMes(mes,porCod[cod]).n>4?2:1;
+      const min=wk.cfg.n>4?2:1;
       const segs=presentes.map(co=>[co.place[d].start,co.place[d].end]).concat(wk.apo[d]||[]);
       const pontos=[...new Set([W[0],W[1],...segs.flat().filter(t=>t>W[0]&&t<W[1])])].sort((a,b)=>a-b);
       const gap=pontos.slice(0,-1).find(t=>segs.filter(H=>H[0]<=t&&H[1]>t).length<min);
@@ -1263,17 +1288,19 @@ window.nav=function(id){
     return issues;
   }
 
-  function montarMes(mes,l){
-    const c=cfgMes(mes,l), mm=+mes.split('-')[1];
+  function montarSemana(mes,l,dias,w,domingoCache){
+    const c=cfgSemana(mes,l,iso(dias[0])), mm=+mes.split('-')[1];
     const m=c.n>4?2:1, ids=Array.from({length:c.n},(_,i)=>i+1);
-    const bad=[]; const chk=(r,nm)=>{if(r&&r[1]<=r[0])bad.push(nm);};
+    const bad=[]; const chk=(r,nm)=>{if(r&&(!r.every(Number.isFinite)||r[1]<=r[0]))bad.push(nm);};
     chk(c.wd,'Seg–Sex'); if(c.sat)chk(c.sat,'Sábado'); if(c.sun)chk(c.sun,'Domingo');
     if(c.n<1) return {err:['Quadro inválido: informe ao menos 1 colaborador.'],weeks:[],c,mesIdx:mm-1};
     if(bad.length) return {err:[`Horário inválido em ${bad.join(', ')}: o fechamento precisa ser depois da abertura.`],weeks:[],c,mesIdx:mm-1};
     const Wwd=c.wd[1]-c.wd[0], T=(Wwd<=510||c.n<4)?1:2, rankOf=id=>Math.min(T-1,Math.floor((id-1)*T/c.n));   // início da lista = T1, fim = T2
     // divisão dos domingos intercalados — a mesma da aba Escalas (gerente no domingo com menos consultoras)
     let A=[],B=[];
-    if(c.sun){
+    const chaveDom=JSON.stringify(c);
+    if(c.sun && domingoCache.has(chaveDom)){({A,B}=domingoCache.get(chaveDom));}
+    else if(c.sun){
       const consult=ids.filter(i=>i!==1), k=consult.length, half=Math.ceil(k/2);
       const avaliar=fol=>{ let cap=1e9,rk=1e9; const tot=[];
         UTEIS.forEach(d=>{ const pr=new Array(T).fill(0); ids.forEach(id=>{ if(!(fol[id]||[]).includes(d)) pr[(id===1&&T>1&&d==='QUI')?T-1:rankOf(id)]++; });
@@ -1290,10 +1317,10 @@ window.nav=function(id){
       testar(ord.filter((_,i)=>i%2===0));
       if(k<=12){ const pc=x=>{let q=0;while(x){x&=x-1;q++;}return q;};
         for(let mask=0;mask<(1<<k);mask++){ if(pc(mask)===half) testar(consult.filter((_,i)=>mask&(1<<i))); } }
-      A=best.A; B=best.B;
+      A=best.A; B=best.B; domingoCache.set(chaveDom,{A,B});
     }
     const weeks=[];
-    semanasDoMes(mes).forEach((dias,w)=>{
+    {
       const dom=iso(dias[0]), winR={}, full={}, timeX={}, extraR={}, fechadoPor={}, lab={};
       dias.forEach((dt,i)=>{ const d=ORDEM[i], k=iso(dt), base=baseDia(c,d), o=diaEf(l.cod,k,mes);
         lab[d]=`${d} ${ddmm(dt)}`;
@@ -1349,9 +1376,9 @@ window.nav=function(id){
         if(quem.length+contarApoios(apo[d])<m) issues.push(`${lab[d]}: loja aberta (dia extra) com ${quem.length} pessoa(s)${apo[d]?` + ${contarApoios(apo[d])} apoio`:''} — marque quem trabalha (mínimo ${m}).`);
         quem.forEach(co=>{ const L=Math.min(X[1]-X[0],MAX_DIA_EXT), r=Math.min(co.rank||0,T-1), st=(T>1&&r>=T-1)?X[1]-L:X[0];
           (co.xd||(co.xd=new Set())).add(d); co.place[d]={start:st,end:st+L}; co.tier[d]=r; co.ext[d]=true; co.extra+=L; co.total+=L; }); });
-      const wk={mes,cod:l.cod,alm:almDe(l.cod,mes),w,dom,pre,dias,winR,full,timeX,extraR,apo,fechadoPor,lab,ws,T,colabs,issues};
+      const wk={mes,cod:l.cod,cfg:c,alm:almSemana(mes,l.cod,dom),w,dom,pre,dias,winR,full,timeX,extraR,apo,fechadoPor,lab,ws,T,colabs,issues};
       removerAusentes(mes,l.cod,wk); weeks.push(wk);
-    });
+    }
     const expl=[];
     if(c.sun && T>1){ const wsN=q=>Math.ceil(q/2), minDia=q=>Math.floor((3*q-wsN(q))/4);
       if(minDia(c.n)<T*m){ let need=c.n; while(need<30 && minDia(need)<T*(need>4?2:1)) need++;
@@ -1359,6 +1386,11 @@ window.nav=function(id){
     return {err:[],expl,weeks,c,mesIdx:mm-1};
   }
 
+  function montarMes(mes,l){
+    const domingoCache=new Map();
+    const semanas=semanasDoMes(mes).map((ds,i)=>({...montarSemana(mes,l,ds,i,domingoCache),dom:iso(ds[0]),dias:ds,w:i}));
+    return {semanas,err:[],expl:[...new Set(semanas.flatMap(r=>r.expl||[]))],weeks:semanas.flatMap(r=>r.weeks),c:cfgMes(mes,l),mesIdx:+mes.split('-')[1]-1};
+  }
   function cabecalho(l,c,dt,i,mesIdx,horario){
     const d=ORDEM[i], k=iso(dt), fora=dt.getMonth()!==mesIdx, esp=ESPECIAIS[k], o=diaEf(l.cod,k), base=baseDia(c,d);
     const cls=d==='SAB'?'th-sab':d==='DOM'?'th-dom':d==='SEX'?'th-sex':'th-seg';
@@ -1439,22 +1471,23 @@ window.nav=function(id){
       h+=`<td>${tr.length}${wk.T>1&&tr.length?` <span style="font-weight:600;color:var(--muted)">(${t1}/${tr.length-t1})</span>`:''}${nAp?` <span style="color:#047857">+${nAp} apoio</span>`:''}</td>`; });
     return h+`<td></td></tr></tbody></table></div>`;
   }
-  function controles(mes,l,c,weeks){
+  function controles(mes,l,c,week){
+    const dom=week.dom;
     const tm=(r,i)=>r?hhmm(r[i]):(i?'13:00':'09:00'), mm=+mes.split('-')[1];
-    const temEd=[...Object.keys(ST.ovr),...Object.keys(ST.ext)].some(k=>k.startsWith(`${mes}|${l.cod}|`));
-    let h=`<div class="esc-cfg">
+    const temEd=[...Object.keys(ST.ovr),...Object.keys(ST.ext)].some(k=>k.startsWith(`${mes}|${l.cod}|${dom}|`));
+    let h=`<div class="esc-cfg" data-wcfg="${dom}">
       <label>👥 Colaboradores <input type="number" min="1" max="30" value="${c.n}" data-mk="n"></label>
       <label>🗓 Seg–Sex <input type="time" value="${tm(c.wd,0)}" data-mk="wd0"> – <input type="time" value="${tm(c.wd,1)}" data-mk="wd1"></label>
       <label><input type="checkbox" data-mk="satOn" ${c.sat?'checked':''}> Sábado <input type="time" value="${tm(c.sat,0)}" data-mk="sat0" ${c.sat?'':'disabled'}> – <input type="time" value="${tm(c.sat,1)}" data-mk="sat1" ${c.sat?'':'disabled'}></label>
       <label><input type="checkbox" data-mk="sunOn" ${c.sun?'checked':''}> Domingo <input type="time" value="${tm(c.sun,0)}" data-mk="sun0" ${c.sun?'':'disabled'}> – <input type="time" value="${tm(c.sun,1)}" data-mk="sun1" ${c.sun?'':'disabled'}></label>
-      <span style="font-size:10px;font-weight:700;color:var(--muted)">vale só para ${NOMES_MES[mm-1].toLowerCase()}</span>
-      <label class="alm-cfg" title="Almoço de quem trabalha mais de 6h no dia (CLT: de 1h a 2h). Não conta nas 42h.">🍽 Almoço <input type="time" min="01:00" max="02:00" step="300" value="${hhmm(almDe(l.cod))}" data-alm="1"></label>
-      <span class="alm-nota" style="font-size:10px;font-weight:700;color:var(--muted)">vale só para este mês</span>
-      <label class="alm-cfg">🍽 Almoço do apoio <input type="time" min="01:00" max="02:00" step="300" value="${hhmm(almApoioDe(l.cod,mes))}" data-almap="1"></label>
-      <button type="button" class="esc-limpar" data-copiar-mes="1" title="Copia apenas quadro, horários e duração do almoço; preserva os dias e as células deste mês">Copiar cabeçalho do mês anterior</button>
-      ${temEd?`<button type="button" class="esc-limpar" data-mlimpar="1" title="Remover as edições manuais deste mês nesta loja">↺ Limpar edições</button>`:''}
+      <span style="font-size:10px;font-weight:700;color:var(--muted)">vale só para esta semana</span>
+      <label class="alm-cfg" title="Almoço de quem trabalha mais de 6h no dia (CLT: de 1h a 2h). Não conta nas 42h.">🍽 Almoço <input type="time" min="01:00" max="02:00" step="300" value="${hhmm(almSemana(mes,l.cod,dom))}" data-alm="1"></label>
+      <span class="alm-nota" style="font-size:10px;font-weight:700;color:var(--muted)">vale só para esta semana</span>
+      <label class="alm-cfg">🍽 Almoço do apoio <input type="time" min="01:00" max="02:00" step="300" value="${hhmm(almApoioDe(l.cod,mes,dom))}" data-almap="1"></label>
+      <button type="button" class="esc-limpar" data-copiar-semana="1" title="Copia apenas quadro, horários e duração do almoço; preserva os dias e as células desta semana">Copiar cabeçalho da semana anterior</button>
+      ${temEd?`<button type="button" class="esc-limpar" data-mlimpar="1" title="Remover as edições manuais desta semana nesta loja">↺ Limpar edições</button>`:''}
     </div>`;
-    const reg=diasMes(l.cod,mes), vis=new Set(); weeks.forEach(wk=>wk.dias.forEach(dt=>vis.add(iso(dt))));
+    const reg=diasMes(l.cod,mes), vis=new Set(); week.dias.forEach(dt=>vis.add(iso(dt)));
     const lista=[...vis].filter(k=>ESPECIAIS[k]||(reg[k]&&reg[k].mun)).sort();
     if(!lista.length) return h;
     const itens=lista.map(k=>{ const dt=new Date(k+'T12:00:00'), d=ORDEM[dt.getDay()], base=baseDia(c,d), o=diaEf(l.cod,k)||{};
@@ -1469,25 +1502,31 @@ window.nav=function(id){
     return h+`<div class="esc-cfg"><span class="dz-lbl">📅 Datas especiais:</span>${itens}</div>`;
   }
   function blocoLoja(mes,l){
-    const r=montarMes(mes,l), c=r.c, [a,mm]=mes.split('-').map(Number);
+    const r=montarMes(mes,l), [a,mm]=mes.split('-').map(Number);
+    const c=r.semanas[SEMANA].c;
     let h=`<div class="esc-wrap" data-mcod="${l.cod}"><div class="esc-hdr"><span style="font-weight:900">${l.nome}</span><span class="sp sp-${l.sup}">${l.sup}</span>${c.sun?'<span class="esc-tag">🌞 DOM</span>':''}${l.nova?'<span class="esc-tag">🆕 loja nova</span>':''}
-      <div class="tags"><span class="esc-tag">${NOMES_MES[mm-1].toUpperCase()}/${a}</span><span class="esc-tag">${c.n} colaboradores</span></div></div>`;
-    h+=controles(mes,l,c,r.weeks);
-    if(r.err.length) return h+`<div class="esc-msg err"><strong>⛔ Não dá para montar a escala com esses dados:</strong>${r.err.map(e=>`<span>• ${e}</span>`).join('')}</div></div>`;
-    const errs=r.weeks.some(wk=>wk.issues.some(it=>typeof it==='string'))?[...r.expl]:[], warns=[], pend=[];   // com o apoio cobrindo, a explicação geral some
-    r.weeks.forEach(wk=>{ const pre=`Sem. ${wk.w+1} (${ddmm(wk.dias[0])}–${ddmm(wk.dias[6])})`;
-      wk.issues.forEach(it=>{ if(typeof it==='string') errs.push(`${pre}: ${it}`); else warns.push(`${pre}: ${it.txt}`); }); });
-    const vistas=new Set();
-    r.weeks.forEach(wk=>wk.dias.forEach(dt=>{ const k=iso(dt), e=ESPECIAIS[k], o=diaEf(l.cod,k,mes);
-      if(e&&!vistas.has(k)&&baseDia(c,ORDEM[dt.getDay()])&&!(o&&o.def)){ vistas.add(k); pend.push(`${ORDEM[dt.getDay()]} ${ddmm(dt)} (${e.nome})`); } }));
+      <div class="tags"><span class="esc-tag">${NOMES_MES[mm-1].toUpperCase()}/${a}</span><span class="esc-tag">${c.n} colaboradores · semana ${SEMANA+1}</span></div></div>`;
     if(l.nova&&!(ST.mcfg[mes]&&ST.mcfg[mes][l.cod])) h+=`<div class="esc-msg info"><strong>🆕 Loja nova:</strong><span>começou com quadro e horários padrão${l.copia?' (iguais ao RODO)':''} — confira no topo da loja.</span></div>`;
-    if(pend.length) h+=`<div class="esc-msg info"><strong>📌 Defina o horário das datas especiais:</strong><span>${pend.join(' · ')} — por enquanto estão com o horário normal da loja.</span></div>`;
-    if(errs.length) h+=`<div class="esc-msg err"><strong>⚠️ Pontos que ferem as regras:</strong>${errs.map(e=>`<span>• ${e}</span>`).join('')}</div>`;
-    if(warns.length) h+=`<div class="esc-msg warn"><strong>Atenção:</strong>${warns.map(e=>`<span>• ${e}</span>`).join('')}</div>`;
-    r.weeks.forEach((wk,i)=>{ h+=tabela(l,c,wk,r.mesIdx); if(i<r.weeks.length-1) h+=`<div style="height:1px;background:rgba(26,74,138,.15);margin:0 8px"></div>`; });
+    r.semanas.forEach((week,i)=>{
+      h+=`<section class="semana-pane" data-semana-pane="${i}"${i===SEMANA?'':' hidden'}>`;
+      const errs=week.weeks.some(wk=>wk.issues.some(it=>typeof it==='string'))?[...week.expl]:[], warns=[], pend=[];
+      week.weeks.forEach(wk=>{
+        wk.issues.forEach(it=>{if(typeof it==='string')errs.push(it);else warns.push(it.txt);});
+        wk.dias.forEach(dt=>{const k=iso(dt),e=ESPECIAIS[k],o=diaEf(l.cod,k,mes);
+          if(e&&baseDia(wk.cfg,ORDEM[dt.getDay()])&&!(o&&o.def))pend.push(`${ORDEM[dt.getDay()]} ${ddmm(dt)} (${e.nome})`);});
+      });
+      if(pend.length)h+=`<div class="esc-msg info"><strong>📌 Defina o horário das datas especiais:</strong><span>${pend.join(' · ')} — por enquanto estão com o horário normal da loja.</span></div>`;
+      if(errs.length)h+=`<div class="esc-msg err"><strong>⚠️ Pontos que ferem as regras:</strong>${errs.map(e=>`<span>• ${e}</span>`).join('')}</div>`;
+      if(warns.length)h+=`<div class="esc-msg warn"><strong>Atenção:</strong>${warns.map(e=>`<span>• ${e}</span>`).join('')}</div>`;
+      h+=`<div class="esc-cfg" style="font-weight:800">Configuração da semana ${i+1} · ${ddmm(week.dias[0])}–${ddmm(week.dias[6])}</div>`;
+      h+=controles(mes,l,week.c,week);
+      if(week.err.length)h+=`<div class="esc-msg err"><strong>⛔ Ajuste os dados desta semana:</strong>${week.err.map(e=>`<span>• ${e}</span>`).join('')}</div>`;
+      else h+=tabela(l,week.c,week.weeks[0],r.mesIdx);
+      h+='</section>';
+    });
     return h+'</div>';
   }
-  let MES='2027-01', FIL={sup:'',lojas:[]};   // filtro aplicado: só muda ao clicar em Filtrar
+  let MES='2027-01', SEMANA=0, FIL={sup:'',lojas:[]};   // filtro aplicado: só muda ao clicar em Filtrar
   const lojasFiltradas=()=>{ if(!pronto||!FIL.sup) return [];
     const base=FIL.sup==='*'?LOJAS_ESC:LOJAS_ESC.filter(l=>l.sup===FIL.sup);
     return FIL.lojas.length?base.filter(l=>FIL.lojas.includes(l.cod)):base; };
@@ -1496,11 +1535,17 @@ window.nav=function(id){
     const cont=document.getElementById('cMes'); if(!cont)return;
     const [a,mm]=MES.split('-').map(Number), sw=semanasDoMes(MES), nome=`${NOMES_MES[mm-1]}/${a}`;
     const tit=document.getElementById('mesTitulo'); if(tit) tit.textContent=`📅 ${nome} · ${ddmm(sw[0][0])} a ${ddmm(sw[sw.length-1][6])}`;
+    SEMANA=Math.min(SEMANA,sw.length-1);
+    const tabs=document.getElementById('semanasTabs');
+    if(tabs){
+      tabs.innerHTML=sw.map((ds,i)=>`<button type="button" data-semana-tab="${i}" aria-pressed="${i===SEMANA}">Semana ${i+1}<small>${ddmm(ds[0])} a ${ddmm(ds[6])}</small></button>`).join('');
+      tabs.onclick=e=>{const b=e.target.closest('[data-semana-tab]');if(!b)return;SEMANA=+b.dataset.semanaTab;renderMes();tabs.querySelector(`[data-semana-tab="${SEMANA}"]`)?.focus({preventScroll:true});};
+    }
     const lojas=lojasFiltradas(), bp=document.getElementById('btnPdf'); if(bp) bp.disabled=!lojas.length;
-    let H=`<div class="alert al-b" style="margin-bottom:12px"><span class="ico">🗓️</span><div class="txt"><strong>Escala 5×2 de ${nome}</strong> — semanas de DOM a SÁB (os dias de outros meses levam uma etiqueta com o mês e são editados normalmente, pois fazem parte da semana). Cada mês é uma simulação própria: o <strong>quadro e os horários</strong> no topo de cada loja valem só para este mês.
+    let H=`<div class="alert al-b" style="margin-bottom:12px"><span class="ico">🗓️</span><div class="txt"><strong>Escala 5×2 de ${nome}</strong> — semanas de DOM a SÁB (os dias de outros meses levam uma etiqueta com o mês e são editados normalmente, pois fazem parte da semana). Cada mês é uma simulação própria: selecione <strong>Semana 1, Semana 2…</strong> para ver o quadro, os horários, os avisos e a escala da semana. As configurações valem só para a semana selecionada; o PDF continua exportando o mês inteiro.
       Regras: 42h, folga só de Seg a Qui, mínimo 2 por turno, domingos intercalados (gerente no domingo com menos consultoras), T1 no início da lista e T2 no fim, gerente no T1 de Seg a Qua e no T2 de Qui a Sáb.
       <br><strong>Feriados nacionais</strong> começam com a loja fechada; <strong>datas especiais</strong> (vésperas, Carnaval, Corpus Christi) com horário a definir. O botão <strong>"↳ lojas autorizadas"</strong> copia a configuração da data para todas. Clique em <strong>Mapa de calor</strong> abaixo da data para ver os cupons por hora e o LY.
-      <br>Semana com loja fechada: o dia fechado é folga extra e a meta da semana perde só o peso daquele dia (ex.: sem uma sexta, 42h → 33h36; sem um sábado de 4h, cai menos). <br><strong>Lápis no cabeçalho:</strong> mude o horário da loja (o time acompanha a abertura e o fechamento novos), dê <strong>+X horas para todo o time</strong> ou marque feriado municipal. <strong>Quadrado do dia:</strong> folga/trabalho ou mudar o horário só daquela pessoa — aumentar ou encurtar (ex.: para caber o intervalo no horário da loja); o dia encurtado ganha ↓ e a carga mostra quanto ficou a menos. Dia em <span class="cell-ext" style="min-width:0;padding:0 6px">roxo</span> = aumento de carga, até <strong>12h no dia</strong> (8h + 2h de banco de horas + 2h de hora extra). <strong>Horário na célula</strong> = chegada e saída, já com o intervalo (até 4h sem; de 4h a 6h, 15 min; acima de 6h, o almoço da loja — 1h a 2h, padrão 1h, ajustável em 🍽 Almoço). O intervalo não conta nas 42h: T1 sai mais tarde, quem é do meio e T2 chegam mais cedo. <strong>Coluna G/C:</strong> clique para editar o nome (vale para todos os meses) ou registrar <strong>férias e folga de banco de horas</strong> por período, só neste mês. A ausência retira a pessoa da cobertura sem apagar a escala cadastrada. <strong>Linhas Apoio 1, 2 e 3</strong> (estoquista/ajudante): marque o horário dia a dia — não mudam a escala das consultoras, cada apoio escalado conta <strong>+1 na loja fora do intervalo</strong> (reforça a abertura se entra na abertura, o fechamento se sai no fechamento). Cabeçalho, almoço, datas e apoios são independentes em cada mês. Tudo fica salvo.</div></div>`;
+      <br>Semana com loja fechada: o dia fechado é folga extra e a meta da semana perde só o peso daquele dia (ex.: sem uma sexta, 42h → 33h36; sem um sábado de 4h, cai menos). <br><strong>Lápis no cabeçalho:</strong> mude o horário da loja (o time acompanha a abertura e o fechamento novos), dê <strong>+X horas para todo o time</strong> ou marque feriado municipal. <strong>Quadrado do dia:</strong> folga/trabalho ou mudar o horário só daquela pessoa — aumentar ou encurtar (ex.: para caber o intervalo no horário da loja); o dia encurtado ganha ↓ e a carga mostra quanto ficou a menos. Dia em <span class="cell-ext" style="min-width:0;padding:0 6px">roxo</span> = aumento de carga, até <strong>12h no dia</strong> (8h + 2h de banco de horas + 2h de hora extra). <strong>Horário na célula</strong> = chegada e saída, já com o intervalo (até 4h sem; de 4h a 6h, 15 min; acima de 6h, o almoço da loja — 1h a 2h, padrão 1h, ajustável em 🍽 Almoço). O intervalo não conta nas 42h: T1 sai mais tarde, quem é do meio e T2 chegam mais cedo. <strong>Coluna G/C:</strong> clique para editar o nome (vale para todos os meses) ou registrar <strong>férias e folga de banco de horas</strong> por período, só neste mês. A ausência retira a pessoa da cobertura sem apagar a escala cadastrada. <strong>Linhas Apoio 1, 2 e 3</strong> (estoquista/ajudante): marque o horário dia a dia — não mudam a escala das consultoras, cada apoio escalado conta <strong>+1 na loja fora do intervalo</strong> (reforça a abertura se entra na abertura, o fechamento se sai no fechamento). Cabeçalho e almoço são independentes por semana; datas e apoios mantêm seu registro mensal. Tudo fica salvo.</div></div>`;
     if(!FIL.sup) H+=`<div class="m-vazio">Escolha a supervisora acima e clique em <strong>Filtrar</strong> para ver as escalas.</div>`;
     lojas.forEach(l=>H+=blocoLoja(MES,l));
     cont.innerHTML=H;
@@ -1511,9 +1556,9 @@ window.nav=function(id){
   const contarApoios=arr=>new Set((arr||[]).map(A=>A.apoId)).size;
   const apSlotW=(cod,i,mes=MES)=>{ const r=metaMes(mes,cod); let a=r.apoio; if(!Array.isArray(a)) a=r.apoio=a?[a]:[]; while(a.length<=i)a.push({}); if(!a[i]||typeof a[i]!=='object')a[i]={}; return a[i]; };
   const apNomeW=(cod,i)=>{let a=ST.apoio[cod];if(!Array.isArray(a))a=ST.apoio[cod]=a?[a]:[];while(a.length<=i)a.push({});return a[i];};
-  const almApoioDe=(cod,mes=MES)=>{const r=metaMes(mes,cod);return r.almApoio==null?almDe(cod,mes):r.almApoio;};
+  const almApoioDe=(cod,mes=MES,dom=null)=>{const r=dom?metaSemana(mes,cod,dom):metaMes(mes,cod);return r.almApoio==null?(dom?almSemana(mes,cod,dom):almDe(cod,mes)):r.almApoio;};
   function jornadaApoio(cod,ai,k,A,mes=MES){
-    const r=metaMes(mes,cod), pausa=((r.apoioPausas||{})[ai]||{})[k], L=A[1]-A[0], alm=almApoioDe(cod,mes);
+    const r=metaMes(mes,cod), pausa=((r.apoioPausas||{})[ai]||{})[k], L=A[1]-A[0], alm=almApoioDe(cod,mes,domDaData(k));
     const padrao=L>375?alm:L>240?15:0, iv=pausa?+pausa.duracao:padrao;
     const pausaIni=iv?(pausa&&pausa.inicio!=null?+pausa.inicio:A[0]+Math.floor((L-iv)/2)):A[0];
     return {ini:A[0],fim:A[1],iv,pausaIni,pausaFim:pausaIni+iv,liquido:L-iv,
@@ -1544,9 +1589,10 @@ window.nav=function(id){
   // e continuam sem poder sobrescrever férias, pausas e fotografias mensais novas.
   const codRecursos=c=>-(1000000+(+c));
   const baseLoja=c=>{const d=clone(doLoja(c));delete d.mensal;return d;};
-  const recursosLoja=c=>({tipo:'config_mensal_v2',cod_loja:+c,mensal:clone(doLoja(c).mensal)});
+  const temSemanas=d=>Object.values(d.mensal||{}).some(m=>m.semanas&&Object.keys(m.semanas).length);
+  const recursosLoja=c=>{const d={tipo:'config_mensal_v2',cod_loja:+c,mensal:clone(doLoja(c).mensal)};if(temSemanas(d))d.formato_semanal=1;return d;};
   const SB=perfil.client;
-  let pronto=false, ultimo={}, remoto={}, ultimoExtra={}, remotoExtra={}, tmr=null, salvando=false, pend=false;
+  let pronto=false, ultimo={}, remoto={}, ultimoExtra={}, remotoExtra={}, versaoExtra={}, emEnvio={}, conflitosExtra=new Set(), tmr=null, salvando=false, pend=false;
   function status(t,cls){ const e=document.getElementById('mSync'); if(e){ e.textContent=t; e.className='m-sync '+(cls||''); e.hidden=false; } }
   async function sincronizar(){
     if(!SB||!pronto) return; if(salvando){ pend=true; return; } salvando=true; pend=false;
@@ -1556,9 +1602,24 @@ window.nav=function(id){
       if(ke!==ultimoExtra[c])linhas.push({cod:codRecursos(c),loja:c,dados:extra,k:ke,extra:true});
     });
     if(linhas.length){ status('Salvando…','on');
-      try{ const {error}=await SB.from('escala_lojas').upsert(linhas.map(r=>({cod:r.cod,dados:r.dados,atualizado_em:new Date().toISOString()})));
-        if(error) throw error; linhas.forEach(r=>{if(r.extra){ultimoExtra[r.loja]=r.k;remotoExtra[r.loja]=r.k;}else{ultimo[r.loja]=r.k;remoto[r.loja]=r.k;}}); status('✓ Salvo no link','ok'); }
-      catch(e){ status('⚠️ Não salvou — confira a internet (tenta de novo na próxima alteração)','err'); } }
+      try{
+        const comuns=linhas.filter(r=>!r.extra||!r.dados.formato_semanal);
+        const semanais=linhas.filter(r=>r.extra&&r.dados.formato_semanal);
+        if(comuns.length){const stamp=new Date().toISOString();const {error}=await SB.from('escala_lojas').upsert(comuns.map(r=>({cod:r.cod,dados:r.dados,atualizado_em:stamp})));if(error)throw error;
+          comuns.forEach(r=>{if(r.extra){ultimoExtra[r.loja]=r.k;remotoExtra[r.loja]=r.k;versaoExtra[r.loja]=stamp;}else{ultimo[r.loja]=r.k;remoto[r.loja]=r.k;}});}
+        for(const r of semanais){
+          if(conflitosExtra.has(r.loja))continue;
+          emEnvio[r.loja]=r.k;
+          try{
+            const {data,error}=await SB.rpc('escala_salvar_recursos_semanais',{registro:r.cod,conteudo:r.dados,versao:versaoExtra[r.loja]||null});
+            if(error){if(error.code==='40001'||error.code==='23505'){conflitosExtra.add(r.loja);continue;}throw error;}
+            if(!data)throw new Error('Versão de gravação ausente');
+            versaoExtra[r.loja]=data;ultimoExtra[r.loja]=r.k;remotoExtra[r.loja]=r.k;
+          }finally{delete emEnvio[r.loja];}
+        }
+        if(conflitosExtra.size)status('⚠️ Outra sessão alterou anotações da loja. Não salvamos a versão antiga. Confira e atualize a página antes de editar de novo.','err');
+        else status('✓ Salvo no link','ok');
+      }catch(e){ status(conflitosExtra.size?'⚠️ Conflito de versão; confira e atualize antes de editar.':'⚠️ Não salvou — confira a internet (tenta de novo na próxima alteração)','err'); } }
     salvando=false; if(pend) sincronizar(); }
   const salvar=()=>{ if(tmr)clearTimeout(tmr); tmr=setTimeout(sincronizar,500); };
   const visivel=()=>{ const p=document.getElementById('panel-mes'); return !!(p&&p.classList.contains('on')); };
@@ -1566,7 +1627,12 @@ window.nav=function(id){
   function recebe(r){
     const d=r.dados||{}, k=canon(d);
     if(r.cod<0){
-      const c=String(d.cod_loja); if(d.tipo!=='config_mensal_v2'||!porCod[c]||r.cod!==codRecursos(c)||k===remotoExtra[c])return false;
+      const c=String(d.cod_loja); if(d.tipo!=='config_mensal_v2'||!porCod[c]||r.cod!==codRecursos(c))return false;
+      if(k===remotoExtra[c]||k===emEnvio[c]){versaoExtra[c]=r.atualizado_em||versaoExtra[c];return false;}
+      if(pronto&&ultimoExtra[c]&&canon(recursosLoja(c))!==ultimoExtra[c]&&(temSemanas(recursosLoja(c))||temSemanas(d))){
+        conflitosExtra.add(c);status('⚠️ Outra sessão alterou a loja. Não sobrescrevemos os dados. Confira e atualize a página.','err');return false;
+      }
+      versaoExtra[c]=r.atualizado_em||null;
       Object.keys(ST.mensal).forEach(mes=>{delete ST.mensal[mes][c];});
       Object.entries(d.mensal||{}).forEach(([mes,v])=>{(ST.mensal[mes]||(ST.mensal[mes]={}))[c]=clone(v);});
       prepararLoja(c);remotoExtra[c]=k;ultimoExtra[c]=canon(recursosLoja(c));return true;
@@ -1575,9 +1641,9 @@ window.nav=function(id){
     poeLoja(c,clone(d)); remoto[c]=k; ultimo[c]=canon(baseLoja(c)); return true;
   }
   async function puxar(primeira){
-    const {data,error}=await SB.from('escala_lojas').select('cod,dados'); if(error) throw error;
+    const {data,error}=await SB.from('escala_lojas').select('cod,dados,atualizado_em'); if(error) throw error;
     let mudou=false; const veio=new Set();
-    if(primeira){ST.mensal={};remoto={};remotoExtra={};}
+    if(primeira){ST.mensal={};remoto={};remotoExtra={};versaoExtra={};conflitosExtra.clear();}
     (data||[]).filter(r=>r.cod>0).forEach(r=>{ veio.add(daLoja(r.cod)); if(recebe(r)) mudou=true; });
     if(primeira) Object.keys(porCod).forEach(c=>{ if(!veio.has(c)){ poeLoja(c,{}); ultimo[c]=canon(baseLoja(c)); mudou=true; } });
     (data||[]).filter(r=>r.cod<0).forEach(r=>{if(recebe(r))mudou=true;});
@@ -1602,15 +1668,17 @@ window.nav=function(id){
     const wrap=t.closest('[data-mcod]'); if(!wrap)return;
     if(!pronto)return;
     const cod=+wrap.dataset.mcod; if(!porCod[cod])return;
-    if(t.dataset.alm||t.dataset.almap){ const v=toMin(t.value||'x'), nota=wrap.querySelector('.alm-nota');
-      if(isNaN(v)||v<60||v>120){ t.value=hhmm(almDe(cod)); if(nota){ nota.textContent='A CLT pede de 1h a 2h de almoço'; nota.style.color='#C0392B'; } return; }
-      metaMes(MES,cod)[t.dataset.almap?'almApoio':'alm']=v;
+    const scope=t.closest('[data-wcfg]'), dom=scope?.dataset.wcfg;
+    if(t.dataset.alm||t.dataset.almap){ if(!dom)return; const v=toMin(t.value||'x'), nota=scope.querySelector('.alm-nota');
+      if(isNaN(v)||v<60||v>120){ t.value=hhmm(t.dataset.almap?almApoioDe(cod,MES,dom):almSemana(MES,cod,dom)); if(nota){ nota.textContent='A CLT pede de 1h a 2h de almoço'; nota.style.color='#C0392B'; } return; }
+      editarSemana(MES,cod,dom)[t.dataset.almap?'almApoio':'alm']=v;
       salvar(); renderMes(); return; }
-    if(t.dataset.mk){ const g=q=>wrap.querySelector(`[data-mk="${q}"]`);
+    if(t.dataset.mk){ if(!dom)return; const g=q=>scope.querySelector(`[data-mk="${q}"]`);
       const c={n:Math.max(1,Math.min(30,parseInt(g('n').value||'1',10)||1)), wd:[toMin(g('wd0').value),toMin(g('wd1').value)],
         sat:g('satOn').checked?[toMin(g('sat0').value),toMin(g('sat1').value)]:null,
         sun:g('sunOn').checked?[toMin(g('sun0').value),toMin(g('sun1').value)]:null};
-      metaMes(MES,cod).cfg=c; (ST.mcfg[MES]||(ST.mcfg[MES]={}))[cod]=clone(c);
+      if([c.wd,c.sat,c.sun].filter(Boolean).some(r=>!r.every(Number.isFinite)||r[1]<=r[0])){ const n=scope.querySelector('.alm-nota'); if(n){n.textContent='Horário inválido: fechamento deve ser depois da abertura.';n.style.color='#C0392B';} return; }
+      editarSemana(MES,cod,dom).cfg=c;
       salvar(); renderMes(); if(MES==='2027-01'&&window.renderSup) window.renderSup(); return; }
     if(t.dataset.dz){ const item=t.closest('[data-dzitem]'); if(!item)return;
       const k=item.dataset.dzitem, g=q=>item.querySelector(`[data-dz="${q}"]`), reg=diasMes(cod);
@@ -1623,11 +1691,9 @@ window.nav=function(id){
     const wrap=tg.closest('[data-mcod]'); if(!wrap)return;
     if(!pronto)return;
     const cod=+wrap.dataset.mcod;
-    if(tg.closest('[data-copiar-mes]')){
-      const[a,m]=MES.split('-').map(Number), anterior=iso(new Date(a,m-2,1,12)).slice(0,7), r=metaMes(MES,cod), ant=metaMes(anterior,cod);
-      r.cfg=clone(ant.cfg); r.alm=ant.alm; if(ant.almApoio!=null)r.almApoio=ant.almApoio;else delete r.almApoio;
-      (ST.mcfg[MES]||(ST.mcfg[MES]={}))[cod]=clone(r.cfg); salvar(); renderMes(); return;
-    }
+    const weeklyCopy=tg.closest('[data-copiar-semana]');
+    if(weeklyCopy){ const dom=weeklyCopy.closest('[data-wcfg]')?.dataset.wcfg;
+      if(dom){copiarSemanaAnterior(MES,cod,dom);salvar();renderMes();} return; }
     const head=tg.closest('[data-mhead]');
     if(head){
       const heat = tg.closest('[data-day-heat], [data-open-day-heat]');
@@ -1646,15 +1712,15 @@ window.nav=function(id){
         all.dataset.armed='1'; all.classList.add('armed'); all.textContent='Confirmar nas lojas autorizadas?'; all.title=`Aplicar ${ddmm(dt)} (${desc}) às lojas autorizadas`;
         setTimeout(()=>{ if(all.isConnected&&all.dataset.armed){ delete all.dataset.armed; all.classList.remove('armed'); all.textContent='↳ lojas autorizadas'; } },5000);
         return; }
-      const dSem=ORDEM[dt.getDay()], sb=baseDia(cfgMes(MES,porCod[cod]),dSem)||[0,1440];
+      const dSem=ORDEM[dt.getDay()], sb=baseDia(cfgSemana(MES,porCod[cod],domDaData(k)),dSem)||[0,1440];
       const mudaAbre=src.hr&&src.hr[0]!==sb[0], mudaFecha=src.hr&&src.hr[1]!==sb[1];   // aplica só o que foi alterado na loja de origem
-      LOJAS_ESC.forEach(l2=>{ const b=baseDia(cfgMes(MES,l2),dSem); if(!b)return;   // loja que já fecha neste dia: nada a aplicar
+      LOJAS_ESC.forEach(l2=>{ const b=baseDia(cfgSemana(MES,l2,domDaData(k)),dSem); if(!b)return;   // loja que já fecha neste dia: nada a aplicar
         const reg=diasMes(l2.cod), prev=reg[k]||{};
         let hr=src.hr?[mudaAbre?Math.max(src.hr[0],b[0]):b[0], mudaFecha?Math.min(src.hr[1],b[1]):b[1]]:null, fechado=!!src.fechado;
         if(hr&&hr[1]<=hr[0]){ fechado=true; hr=null; }   // nada do horário cabe na janela desta loja
         reg[k]={...((prev.mun||src.mun)?{mun:true}:{}), fechado, hr, def:true}; });
       salvar(); renderMes(); return; }
-    if(tg.closest('[data-mlimpar]')){ const p=`${MES}|${cod}|`; [ST.ovr,ST.ext].forEach(o=>Object.keys(o).forEach(k=>{if(k.startsWith(p))delete o[k];})); salvar(); renderMes(); return; }
+    if(tg.closest('[data-mlimpar]')){ const dom=tg.closest('[data-wcfg]')?.dataset.wcfg;if(!dom)return;const p=`${MES}|${cod}|${dom}|`; [ST.ovr,ST.ext].forEach(o=>Object.keys(o).forEach(k=>{if(k.startsWith(p))delete o[k];})); salvar(); renderMes(); return; }
     const cell=tg.closest('[data-mcell]');
     if(cell) abrirPop(cell);
   });
@@ -1683,11 +1749,11 @@ window.nav=function(id){
   }
   // menu do cabeçalho do dia: horário da loja, aumento do time (+X para todos), feriado municipal
   function abrirPopDia(th,cod){
-    const k=th.dataset.mhead, dt=new Date(k+'T12:00:00'), d=ORDEM[dt.getDay()], l=porCod[cod], base=baseDia(cfgMes(MES,l),d);
+    const k=th.dataset.mhead, dt=new Date(k+'T12:00:00'), d=ORDEM[dt.getDay()], l=porCod[cod], base=baseDia(cfgSemana(MES,l,domDaData(k)),d);
     const o=diaEf(cod,k)||{}, esp=ESPECIAIS[k], F=o.hr||base, reg=diasMes(cod)[k];
     let h=`<div class="m-pop-h"></div>`;
     if(!base){   // dia em que a loja normalmente fecha: pode abrir como dia extra
-      const X=(!o.fechado&&o.hr)?o.hr:null, sug=X||cfgMes(MES,l).wd;
+      const X=(!o.fechado&&o.hr)?o.hr:null, sug=X||cfgSemana(MES,l,domDaData(k)).wd;
       h+=`<div class="m-pop-ext"><div class="m-pop-t">${X?'Horário da loja (dia extra)':'Abrir a loja neste dia'} <small>(normalmente fechada)</small></div>
         <label>Abre <input type="time" data-da value="${hhmm(sug[0])}"></label>
         <label>Fecha <input type="time" data-df value="${hhmm(sug[1])}"></label>
@@ -1787,7 +1853,7 @@ window.nav=function(id){
       else if(act==='desmun'||act==='normal') delete regs[k];
       else if(act==='todos'||act==='ninguem'){   // dia extra: escala ou tira todo o time de uma vez
         const dt=new Date(k+'T12:00:00'), dSem=ORDEM[dt.getDay()], dom=iso(new Date(dt.getFullYear(),dt.getMonth(),dt.getDate()-dt.getDay(),12));
-        for(let id=1; id<=cfgMes(MES,porCod[cod]).n; id++){ const key=`${MES}|${cod}|${dom}|${id}|${dSem}`; if(act==='todos') ST.ovr[key]='trab'; else delete ST.ovr[key]; } }
+        for(let id=1; id<=cfgSemana(MES,porCod[cod],dom).n; id++){ const key=`${MES}|${cod}|${dom}|${id}|${dSem}`; if(act==='todos') ST.ovr[key]='trab'; else delete ST.ovr[key]; } }
       else if(act==='time'){ const x=+popEl.querySelector('[data-dt]').value; const nv={...prev}; if(x) nv.time=x; else delete nv.time; regs[k]=nv; }
       else { const a=toMin(popEl.querySelector('[data-da]').value||'x'), f=toMin(popEl.querySelector('[data-df]').value||'x');
         if(isNaN(a)||isNaN(f)||f<=a){ const er=popEl.querySelector('.m-pop-err'); er.textContent='O fechamento precisa ser depois da abertura.'; er.hidden=false; return; }
@@ -1842,17 +1908,21 @@ window.nav=function(id){
       doc.setFont('helvetica','bold'); doc.setFontSize(14); doc.setTextColor(26,74,138);
       doc.text(`${l.nome} - Escala 5x2 (42h) - ${nome}`,10,12);
       doc.setFont('helvetica','normal'); doc.setFontSize(8); doc.setTextColor(90,90,90);
-      doc.text(`Supervisora: ${l.sup}  |  ${c.n} colaboradores  |  Seg-Sex ${jan(c.wd)}  |  Sab ${jan(c.sat)}  |  Dom ${jan(c.sun)}  |  G = gerente, T1 = abertura, T2 = fechamento, roxo = aumento de carga`,10,17);
-      doc.text(`Horario de cada dia = chegada e saida, ja com o intervalo (ate 4h sem; 4h a 6h 15 min; acima de 6h almoco de ${txtIv(almDe(l.cod))}). O intervalo nao conta nas 42h.`,10,21);
+      doc.text(`Supervisora: ${l.sup}  |  ${c.n} colaboradores como referencia mensal  |  G = gerente, T1 = abertura, T2 = fechamento, roxo = aumento de carga`,10,17);
+      doc.text(`Horario de cada dia = chegada e saida, ja com o intervalo (ate 4h sem; 4h a 6h 15 min; acima de 6h almoco indicado por semana). O intervalo nao conta nas 42h.`,10,21);
       let y=27;
       if(r.err.length){ doc.text(r.err.join(' '),10,y); return; }
-      r.weeks.forEach(wk=>{
+      r.semanas.forEach(week=>{
+        if(week.err.length){if(y>180){doc.addPage();y=12;}doc.text(`Semana ${week.w+1}: ${week.err.join(' ')}`,10,y);y+=8;return;}
+        const wk=week.weeks[0], c=wk.cfg;
         const temEsp=wk.dias.some(dt=>ESPECIAIS[iso(dt)]);   // cabeçalho com nome do feriado fica mais alto
         const apsP=apSlots(l.cod,MES), apD=wk.apo||{}, apUsa=apsP.map((a,ai)=>wk.dias.some(dt=>(a.dias||{})[iso(dt)])).map((u,ai)=>u?ai:-1).filter(ai=>ai>=0);   // só sai no PDF o apoio escalado na semana
-        if(y+(wk.colabs.length+2+apUsa.length)*7.8+(temEsp?14:10)>198&&y>30){ doc.addPage(); y=12; }   // a semana não quebra entre páginas
+        if(y+(wk.colabs.length+2+apUsa.length)*7.8+(temEsp?20:16)>198&&y>30){ doc.addPage(); y=12; }   // a semana não quebra entre páginas
         let tit=`Semana ${wk.w+1}: ${ddmm(wk.dias[0])} a ${ddmm(wk.dias[6])}`;
         if(c.sun){ const nc=[...wk.ws].filter(x=>x!==1).length; tit+=wk.ws.has(1)?` - Domingo: gerente + ${nc} consultora(s)`:` - Domingo: ${nc} consultora(s)`; }
         doc.setFont('helvetica','bold'); doc.setFontSize(9); doc.setTextColor(26,74,138); doc.text(tit,10,y);
+        doc.setFont('helvetica','normal');doc.setFontSize(8);
+        doc.text(`${c.n} colaboradores | Seg-Sex ${jan(c.wd)} | Sab ${jan(c.sat)} | Dom ${jan(c.sun)} | Almoco ${txtIv(wk.alm)} | Apoio ${txtIv(almApoioDe(l.cod,MES,wk.dom))}`,10,y+4);
         const head=[['Colab.',...wk.dias.map((dt,i)=>{ const k=iso(dt), e=ESPECIAIS[k], o=diaEf(l.cod,k)||{}, b=baseDia(c,ORDEM[i]);
           const hr=!o.fechado&&o.hr&&(!b||o.hr[0]!==b[0]||o.hr[1]!==b[1])?`\nloja ${hhmm(o.hr[0])}-${hhmm(o.hr[1])}${b?'':' (extra)'}`:'', tx=b&&!o.fechado&&o.time?`\ntime +${dur(o.time)}`:'';
           return `${ORDEM[i]} ${ddmm(dt)}${e?'\n'+e.nome:''}${hr}${tx}`; }),'Carga']];
@@ -1863,7 +1933,7 @@ window.nav=function(id){
           body.push([`Apoio ${ai+1}`+(a.nome?' '+a.nome:''),...ORDEM.map((d,i)=>!(wk.winR[d]||wk.extraR[d])?'Fechado':Array.isArray(H[i])?`APOIO
 ${hhmm(H[i][0])}-${hhmm(H[i][1])}\nintervalo ${txtIv(jornadaApoio(l.cod,ai,iso(wk.dias[i]),H[i],MES).iv)||'sem'}`:H[i]==='folga'?'Folga':'-'),dur(H.reduce((t,A,i)=>t+(Array.isArray(A)?jornadaApoio(l.cod,ai,iso(wk.dias[i]),A,MES).liquido:0),0))]); });
         body.push(['Equipe',...ORDEM.map(d=>(wk.winR[d]||wk.extraR[d])?String(wk.colabs.filter(co=>trabNoDia(co,d)).length)+(apD[d]?` +${contarApoios(apD[d])} apoio`:''):'-'),'']);
-        doc.autoTable({startY:y+2, head, body, theme:'grid', margin:{left:10,right:10},
+        doc.autoTable({startY:y+6, head, body, theme:'grid', margin:{left:10,right:10},
           styles:{fontSize:7,cellPadding:1.1,halign:'center',valign:'middle',lineColor:[213,223,240],lineWidth:.1,textColor:[30,45,69]},
           headStyles:{fillColor:[26,74,138],textColor:255,fontStyle:'bold'},
           columnStyles:{0:{halign:'left',fontStyle:'bold',cellWidth:30},8:{cellWidth:26,fontStyle:'bold'}},
@@ -1902,7 +1972,7 @@ ${hhmm(H[i][0])}-${hhmm(H[i][1])}\nintervalo ${txtIv(jornadaApoio(l.cod,ai,iso(w
     btn.disabled=!lojasFiltradas().length; }
   document.getElementById('btnPdf').addEventListener('click',exportarPdf);
 
-  window.abrirMes=k=>{ MES=k; window.nav('mes');
+  window.abrirMes=k=>{ if(MES!==k)SEMANA=0; MES=k; window.nav('mes');
     document.querySelectorAll('.sb-mes').forEach(x=>x.classList.toggle('on',x.dataset.mes===k));
     document.querySelectorAll('.sb-item').forEach(x=>x.classList.remove('on'));
     renderMes(); window.scrollTo(0,0); };
@@ -2009,7 +2079,9 @@ ${hhmm(H[i][0])}-${hhmm(H[i][1])}\nintervalo ${txtIv(jornadaApoio(l.cod,ai,iso(w
   async function carregarMapaDeCalor(selecao){
     try{
       const ly = dataLy(selecao.date).toISOString().slice(0,10);
-      const {data,error} = await SB.rpc('escala_mapa_calor',{loja:selecao.store.cod,data_ly:ly});
+      const args = {loja:selecao.store.cod,data_ly:ly};
+      let {data,error} = await SB.rpc('escala_mapa_calor_com_receita',args);
+      // Não usar a RPC antiga nesta versão: ela soma vários tipos de receita.
       if(error) throw error;
       selecao.mapa = data;
     }catch(error){
@@ -2034,22 +2106,26 @@ ${hhmm(H[i][0])}-${hhmm(H[i][1])}\nintervalo ${txtIv(jornadaApoio(l.cod,ai,iso(w
     }
     const {exato:exact, dias:days, inicio:start, fim:end} = mapa;
     const hours = new Map(Object.entries(mapa.horas).map(([hour, value]) => [+hour, Number(value)]));
-    const keys = [...hours.keys()];
+    const revenue = new Map(Object.entries(mapa.receita || {}).filter(([,v]) => v != null && Number.isFinite(Number(v))).map(([h,v]) => [+h,Number(v)]));
+    const totalCupons = [...hours.values()].reduce((sum,v)=>sum+v,0);
+    const keys = [...new Set([...hours.keys(),...revenue.keys()])];
     const first = schedule ? Math.floor(schedule[0]/60) : Math.min(...keys);
     const last = schedule ? Math.ceil(schedule[1]/60)-1 : Math.max(...keys);
-    const peak = Math.max(0, ...keys.filter(hour => hour>=first && hour<=last).map(hour => hours.get(hour)));
-    const description = exact ? `Cupons registrados na data LY de ${heatDateFormat.format(ly)}.`
-      : `Média de cupons por hora em ${days} dia(s) com vendas, de ${heatDateFormat.format(parseHeatDate(start))} a ${heatDateFormat.format(parseHeatDate(end))}. Sem detalhe por hora na data LY.`;
+    const peak = Math.max(0, ...keys.filter(hour => hour>=first && hour<=last && Number.isFinite(hours.get(hour))).map(hour => hours.get(hour)));
+    const description = exact ? `Boletos (referência Bússola) registrados na data LY de ${heatDateFormat.format(ly)}.`
+      : `Média de boletos por hora em ${days} dia(s) com vendas, de ${heatDateFormat.format(parseHeatDate(start))} a ${heatDateFormat.format(parseHeatDate(end))}. Sem detalhe por hora na data LY.`;
     const cells = [];
     const candidates = [];
     const labelHour = hour => `${String(hour).padStart(2,'0')}:00`;
     for(let hour = first; hour <= last; hour++){
       const value = hours.get(hour);
+      const share = value != null && totalCupons > 0 ? heatPercent.format(value / totalCupons) : '—';
+      const money = revenue.get(hour);
       const intensity = peak > 0 && value != null ? value / peak : 0;
       const background = value == null ? '#f0f2f6' : `hsl(213 68% ${96 - intensity * 62}%)`;
       const ink = intensity > .72 ? '#fff' : '#1e2d45';
       cells.push(`<div class="day-heat-cell" style="--cell-bg:${background};--cell-ink:${ink}">
-        <span>${labelHour(hour)}</span><strong>${value == null ? '—' : heatNumber.format(value)}</strong></div>`);
+        <span>${labelHour(hour)}</span><strong>${value == null ? '—' : heatNumber.format(value)} cupons</strong><span>${share} do total</span><small>${money == null ? '—' : heatCurrency.format(money)}</small></div>`);
       if(schedule && value != null && hour*60 >= schedule[0] && (hour+1)*60 <= schedule[1]){
         candidates.push({hour, value});
       }
@@ -2058,7 +2134,8 @@ ${hhmm(H[i][0])}-${hhmm(H[i][1])}\nintervalo ${txtIv(jornadaApoio(l.cod,ai,iso(w
     const slots = candidates.slice(0,3).map(({hour}) => `${labelHour(hour)}–${labelHour(hour+1)}`).join(', ');
     const hoursLabel = schedule ? `Horário da escala: ${hhmm(schedule[0])}–${hhmm(schedule[1])}.` : 'Loja fechada na escala deste dia.';
     target.innerHTML = `<p>${description} ${hoursLabel}</p>
-      <div class="day-heat-grid">${cells.join('')}</div><p>Veja o total ou a média de cupons de cada faixa iniciada no horário indicado. “—” indica faixa sem registro.</p>
+      <div class="day-heat-grid">${cells.join('')}</div><p>O percentual usa o total de boletos de todas as horas do dia/perfil disponível, inclusive as que não aparecem na jornada. ${exact?'Faturamento líquido − troca da data LY (fonte tipo 3; boletos tipo 4).':'Faturamento líquido − troca médio nos mesmos dias do perfil (fonte tipo 3; boletos tipo 4).'} “—” indica ausência de dado.</p>
+      ${!mapa.receita ? '<p>Faturamento por hora ainda indisponível para este período.</p>' : ''}
       ${slots ? `<p><strong>Menor volume registrado:</strong> ${slots}. Use como referência para escalonar almoço e lanche, mantendo a cobertura.</p>` : ''}`;
   }
 
@@ -2082,6 +2159,20 @@ ${hhmm(H[i][0])}-${hhmm(H[i][1])}\nintervalo ${txtIv(jornadaApoio(l.cod,ai,iso(w
       : currentValue == null || lyValue == null ? 'A variação precisa de valores para as duas datas.'
       : lyValue === 0 ? 'Variação indisponível com LY igual a zero.' : '';
     renderHeatProfile(mapa, ly, schedule);
+    // As fontes de hora e dia são independentes: nunca distribuir diferenças entre horários.
+    if(mapa?.exato && mapa.receita && lyValue!=null){
+      const valores=Object.values(mapa.receita).filter(v=>v!=null&&Number.isFinite(Number(v)));
+      if(valores.length){
+        const total=Math.round(valores.reduce((acc,v)=>acc+Number(v),0)*100)/100;
+        const diff=Math.round((total-lyValue)*100)/100;
+        const aviso=document.createElement('p');
+        aviso.className='day-heat-reconciliacao';
+        aviso.textContent=Math.abs(diff)>0.01
+          ? `A soma das horas disponíveis é ${heatCurrency.format(total)}; o LY diário é ${heatCurrency.format(lyValue)}. Diferença de ${heatCurrency.format(Math.abs(diff))} entre as fontes. Os valores não foram ajustados artificialmente.`
+          : `Soma de todas as horas disponíveis (inclusive fora da escala): ${heatCurrency.format(total)}. Conferida com o LY diário.`;
+        document.getElementById('dayHeatHours').append(aviso);
+      }
+    }
   }
 
   function abrirMapaDeCalor(store, {dayHeat:key, heatOpen, heatClose}){
