@@ -235,8 +235,8 @@ th.dz-click:hover{filter:brightness(.93)}
 .day-heat button{font:inherit;cursor:pointer}
 .day-heat section+section,.day-heat details{margin-top:18px}
 .day-heat p{margin-top:5px}
-.day-heat-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(65px,1fr));gap:5px;margin:10px 0}
-.day-heat-cell{display:grid;place-items:center;min-height:48px;padding:3px;border-radius:5px;background:var(--cell-bg);color:var(--cell-ink);font-variant-numeric:tabular-nums}
+.day-heat-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:5px;margin:10px 0}
+.day-heat-cell{display:grid;place-items:center;min-height:74px;padding:5px;border-radius:5px;background:var(--cell-bg);color:var(--cell-ink);font-variant-numeric:tabular-nums}
 .day-heat-ly{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:6px;margin-top:8px}
 .day-heat-ly div{background:var(--azul-bg);border-radius:5px;padding:8px}
 .day-heat-ly dd{font-size:15px;font-weight:800}
@@ -245,19 +245,121 @@ th.dz-click:hover{filter:brightness(.93)}
 html:not([data-escala-autorizada]) .sb,
 html:not([data-escala-autorizada]) main,
 html:not([data-escala-autorizada]) > body > .panel{display:none}
-#escala-acesso{align-self:center;margin:10vh auto 0;width:min(420px,90vw)}
-#escala-acesso .card-body>*+*{margin-top:12px}
-#escala-acesso-mensagem{min-height:1.4em}
+/* Tela de acesso: os estilos abaixo não afetam o painel autenticado. */
+html:not([data-escala-autorizada]) body{
+  min-height:100vh;min-height:100svh;display:grid;place-items:center;padding:32px;
+  background:radial-gradient(ellipse at 15% 12%,#dce9fc 0,transparent 47%),#f0f4fa;
+}
+#escala-acesso[hidden],#escala-acesso [hidden]{display:none!important}
+#escala-acesso{
+  width:min(100%,960px);display:grid;grid-template-columns:minmax(0,.94fr) minmax(0,1.06fr);
+  background:#fff;border:1px solid #d5dfed;border-radius:24px;overflow:hidden;
+  box-shadow:0 24px 64px rgba(26,74,138,.14);color:#1e2d45;
+}
+#escala-acesso .acesso-brand{
+  position:relative;isolation:isolate;overflow:hidden;min-height:500px;padding:46px;
+  display:flex;flex-direction:column;justify-content:space-between;gap:42px;
+  background:linear-gradient(155deg,#173d75 0%,#1a4a8a 62%,#2563aa 100%);color:#fff;
+}
+#escala-acesso .acesso-brand:after{
+  content:"";position:absolute;width:410px;height:410px;right:-235px;bottom:-250px;
+  border:1px solid rgba(255,255,255,.22);border-radius:50%;box-shadow:0 0 0 25px rgba(255,255,255,.06),0 0 0 60px rgba(255,255,255,.04);
+  z-index:-1;pointer-events:none;
+}
+#escala-acesso .acesso-identidade{display:flex;align-items:center;gap:12px}
+#escala-acesso .acesso-marca{font-size:23px;font-weight:900;line-height:1.05;letter-spacing:-.55px}
+#escala-acesso .acesso-submarca{font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:1.1px;color:#cbe0fa;margin-top:4px}
+#escala-acesso .acesso-brand-icon{flex:0 0 44px;width:44px;height:44px;display:grid;place-items:center;border:1px solid #ffffff51;border-radius:13px;background:#ffffff16}
+#escala-acesso .acesso-eyebrow{font-size:10px;font-weight:800;letter-spacing:1.35px;text-transform:uppercase;color:#cbe0fa;margin-bottom:13px}
+#escala-acesso .acesso-brand h2{font-size:clamp(29px,3.6vw,42px);font-weight:900;line-height:1.15;letter-spacing:-1.3px;max-width:11ch}
+#escala-acesso .acesso-brand p{font-size:15px;line-height:1.6;color:#e1edfc;max-width:33ch;margin-top:15px}
+#escala-acesso .acesso-semana{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;max-width:265px}
+#escala-acesso .acesso-semana span{height:8px;border-radius:5px;background:#9dc5f7}
+#escala-acesso .acesso-semana span:nth-last-child(-n+2){background:transparent;border:1px solid #9dc5f7}
+#escala-acesso .acesso-semana-label{font-size:12px;color:#cbe0fa;font-weight:700;display:block;margin-top:10px}
+#escala-acesso .acesso-corpo{display:flex;flex-direction:column;justify-content:center;min-width:0;padding:clamp(28px,5vw,62px)}
+#escala-acesso .acesso-categoria{display:inline-flex;align-items:center;gap:6px;align-self:flex-start;font-weight:800;font-size:11px;color:#1a4a8a;padding:6px 10px;background:#e8f0fb;border-radius:30px;letter-spacing:.2px}
+#escala-acesso h1{font-weight:900;font-size:clamp(27px,3vw,36px);letter-spacing:-.9px;line-height:1.2;color:#173d75;margin:18px 0 10px}
+#escala-acesso .acesso-descricao{font-size:15px;line-height:1.65;color:#526580}
+#escala-acesso .acesso-acoes{margin-top:28px}
+#escala-acesso .acesso-btn{
+  font:inherit;font-weight:850;font-size:15px;display:flex;align-items:center;justify-content:center;gap:12px;
+  min-height:52px;width:100%;padding:12px 14px;border:1px solid #9daec6;border-radius:10px;
+  background:#fff;color:#18365a;cursor:pointer;box-shadow:0 2px 4px rgba(21,54,90,.05);transition:background .15s,border-color .15s;
+}
+#escala-acesso .acesso-btn:hover:not(:disabled){background:#f0f6ff;border-color:#1a4a8a}
+#escala-acesso .acesso-btn:disabled{opacity:.65;cursor:wait}
+#escala-acesso .acesso-btn:focus-visible{outline:3px solid #1a4a8a;outline-offset:4px}
+#escala-acesso .acesso-ms-icon{width:22px;height:22px;flex:0 0 22px}
+#escala-acesso #escala-sair{background:#1a4a8a;border-color:#1a4a8a;color:#fff}
+#escala-acesso #escala-sair:hover{background:#173d75}
+#escala-acesso-mensagem{font-size:13px;line-height:1.5;color:#294a71;margin-top:14px;overflow-wrap:anywhere}
+#escala-acesso-mensagem:empty{margin-top:0}
+#escala-acesso .acesso-ajuda{display:flex;gap:9px;align-items:flex-start;border-top:1px solid #dce4ef;margin-top:25px;padding-top:18px;font-size:12px;line-height:1.55;color:#526580}
+#escala-acesso .acesso-ajuda svg{flex-shrink:0;color:#1a4a8a;margin-top:2px}
+#escala-acesso .acesso-ajuda strong{color:#1e3c64;display:block;margin-bottom:2px}
+#escala-acesso .acesso-footer{font-size:11px;color:#60728a;margin-top:20px}
+@media(max-width:680px){
+  html:not([data-escala-autorizada]) body{padding:18px}
+  #escala-acesso{grid-template-columns:minmax(0,1fr);width:min(100%,430px);border-radius:19px}
+  #escala-acesso .acesso-brand{min-height:0;padding:24px;gap:20px}
+  #escala-acesso .acesso-brand-content h2{font-size:28px;max-width:18ch}
+  #escala-acesso .acesso-brand-content p,#escala-acesso .acesso-semana-grupo{display:none}
+  #escala-acesso .acesso-brand-icon{flex-basis:38px;width:38px;height:38px}
+  #escala-acesso .acesso-marca{font-size:20px}
+  #escala-acesso .acesso-corpo{padding:26px 24px 28px}
+  #escala-acesso .acesso-acoes{margin-top:22px}
+}
+@media(prefers-reduced-motion:reduce){#escala-acesso .acesso-btn{transition:none}}
 #escala-sair-sidebar{margin:14px 12px}
+/* Abas semanais: preserva a barra lateral e os filtros existentes. */
+.semana-tabs{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
+.semana-tabs button{font:inherit;font-weight:800;color:var(--azul);background:var(--surf);border:1px solid var(--border);border-radius:8px;padding:9px 14px;cursor:pointer;text-align:center}
+.semana-tabs button small{display:block;font-weight:600;font-size:11px;margin-top:3px}
+.semana-tabs button[aria-pressed="true"]{background:var(--azul);border-color:var(--azul);color:#fff}
+.semana-tabs button:focus-visible{outline:3px solid #D4750A;outline-offset:2px}
+.semana-pane[hidden]{display:none!important}
 </style>
 </head>
 <body>
-<section class="card" id="escala-acesso" aria-labelledby="escala-acesso-titulo">
-  <div class="card-hdr"><h1 id="escala-acesso-titulo">Escala 5×2 — Sfera</h1></div>
-  <div class="card-body">
-    <button type="button" id="escala-entrar" class="m-btn" disabled>Entrar com Microsoft</button>
-    <button type="button" id="escala-sair" class="m-btn" hidden>Trocar de conta</button>
-    <p id="escala-acesso-mensagem" role="status"></p>
+<section id="escala-acesso" aria-labelledby="escala-acesso-titulo">
+  <div class="acesso-brand">
+    <div class="acesso-identidade">
+      <span class="acesso-brand-icon" aria-hidden="true">
+        <svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-13 4 3 3 5-5"/></svg>
+      </span>
+      <div><div class="acesso-marca">Sfera</div><div class="acesso-submarca">Multifranquias</div></div>
+    </div>
+    <div class="acesso-brand-content">
+      <div class="acesso-eyebrow">Gestão de operações</div>
+      <h2>Escala 5×2</h2>
+      <p>Planejamento das equipes de loja, semana a semana.</p>
+    </div>
+    <div class="acesso-semana-grupo">
+      <div class="acesso-semana" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
+      <span class="acesso-semana-label">42 horas semanais</span>
+    </div>
+  </div>
+  <div class="acesso-corpo">
+    <div class="acesso-categoria">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3"/></svg>
+      Acesso corporativo
+    </div>
+    <h1 id="escala-acesso-titulo">Acesse sua escala</h1>
+    <p class="acesso-descricao">Entre com sua conta Microsoft corporativa para acessar as lojas que você acompanha.</p>
+    <div class="acesso-acoes">
+      <button type="button" id="escala-entrar" class="acesso-btn" disabled>
+        <svg class="acesso-ms-icon" width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path fill="#F25022" d="M0 0h10.5v10.5H0z"/><path fill="#7FBA00" d="M11.5 0H22v10.5H11.5z"/><path fill="#00A4EF" d="M0 11.5h10.5V22H0z"/><path fill="#FFB900" d="M11.5 11.5H22V22H11.5z"/></svg>
+        <span>Entrar com Microsoft</span>
+      </button>
+      <button type="button" id="escala-sair" class="acesso-btn" hidden>Trocar de conta</button>
+      <p id="escala-acesso-mensagem" role="status" aria-live="polite" aria-atomic="true"></p>
+    </div>
+    <div class="acesso-ajuda">
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2l8 4v6c0 5-3.4 8.3-8 10-4.6-1.7-8-5-8-10V6l8-4z"/><path d="m9 12 2 2 4-4"/></svg>
+      <div><strong>Permissões por loja</strong>Se precisar de acesso, consulte o responsável pela escala.</div>
+    </div>
+    <p class="acesso-footer">Sfera Multifranquias · Escala 5×2</p>
   </div>
 </section>
 <div class="sb">
@@ -295,7 +397,7 @@ html:not([data-escala-autorizada]) > body > .panel{display:none}
   <div class="kpis">
     <div class="kpi"><div class="kl">Lojas</div><div class="kv" id="kpiLojas"></div></div>
     <div class="kpi"><div class="kl">Equipe 6x1</div><div class="kv" id="kpiEq6">230</div></div>
-    <div class="kpi"><div class="kl">Equipe 5x2 42h</div><div class="kv w" id="kpiEq5">246</div></div>
+    <div class="kpi"><div class="kl">Equipe 5x2 42h (ref. mensal)</div><div class="kv w" id="kpiEq5">246</div></div>
     <div class="kpi"><div class="kl">Delta</div><div class="kv w" id="kpiDelta">+16</div></div>
     <div class="kpi"><div class="kl">Impacto/mês</div><div class="kv w" id="kpiImpacto">+R$60,5k</div></div>
   </div>
@@ -305,7 +407,7 @@ html:not([data-escala-autorizada]) > body > .panel{display:none}
 <div class="panel on" id="panel-resumo">
   <div class="grid g4" style="margin-bottom:16px">
     <div class="kcard"><div class="kl">Equipe Atual 6x1 44h</div><div class="kv" id="cardEq6">230</div><div class="ks">Colaboradores hoje</div><div class="tag tag-b">Base de referência</div></div>
-    <div class="kcard" style="border-top-color:var(--warn)"><div class="kl">Equipe 5x2 42h</div><div class="kv warn" id="cardEq5">246</div><div class="ks">Com regras respeitadas</div><div class="tag tag-w" id="cardDeltaTag">+16 pessoas (+7%)</div></div>
+    <div class="kcard" style="border-top-color:var(--warn)"><div class="kl">Equipe 5x2 42h (ref. mensal)</div><div class="kv warn" id="cardEq5">246</div><div class="ks">Quadro de referência; consulte as variações semanais</div><div class="tag tag-w" id="cardDeltaTag">+16 pessoas (+7%)</div></div>
     <div class="kcard" style="border-top-color:var(--verm)"><div class="kl">Custo Mensal Adicional</div><div class="kv warn" style="font-size:20px" id="cardCustoMes">R$ 60.576</div><div class="ks" id="cardCustoMesSub">16 × R$ 3.786</div><div class="tag tag-w">Impacto mensal</div></div>
     <div class="kcard" style="border-top-color:var(--verm)"><div class="kl">Custo Anual Adicional</div><div class="kv warn" style="font-size:20px" id="cardCustoAno">R$ 867.849</div><div class="ks" id="cardCustoAnoSub">16 × R$ 3.786 × 14,33</div><div class="tag tag-w">Impacto anual</div></div>
   </div>
@@ -399,6 +501,7 @@ html:not([data-escala-autorizada]) > body > .panel{display:none}
     <div id="mLojas" class="m-lojas" hidden></div>
     <div id="mPdfMsg" class="m-msg" hidden></div>
   </div>
+  <div id="semanasTabs" class="semana-tabs" role="group" aria-label="Selecionar semana"></div>
   <div id="cMes"></div>
 </div>
 
@@ -410,7 +513,7 @@ html:not([data-escala-autorizada]) > body > .panel{display:none}
     <button type="button" class="m-btn m-btn-2" data-close-dialog autofocus>Fechar</button>
   </header>
   <section aria-labelledby="dayHeatProfile">
-    <h3 id="dayHeatProfile">Cupons por hora</h3>
+    <h3 id="dayHeatProfile">Cupons, participação e faturamento por hora</h3>
     <div id="dayHeatHours" aria-live="polite"></div>
   </section>
   <section id="dayHeatSales" aria-labelledby="dayHeatLyTitle">
@@ -425,7 +528,7 @@ html:not([data-escala-autorizada]) > body > .panel{display:none}
   </section>
 </dialog>
 <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
-<script defer src="./escala-app.js?v=carregamento-mensal"></script>
+<script defer src="./escala-app.js?v=horarios-semanais-4"></script>
 <script defer src="./acesso-microsoft.js?v=7574e9b"></script>
 </body>
 </html><div id="p4" class="panel">
