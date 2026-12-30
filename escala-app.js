@@ -1157,7 +1157,7 @@ window.nav=function(id){
     const r=metaMes(mes,cod); r.semanas=r.semanas||{};
     const ds=semanasDoMes(mes).map(x=>iso(x[0]));
     if(!ds.includes(dom))throw new Error('Semana fora do mês');
-    const faltantes=ds.filter(k=>!r.semanas[k]).map(k=>[k,clone(metaSemana(mes,cod,k))]);
+    const faltantes=ds.filter(k=>!r.semanas[k]).map(k=>{const v=clone(metaSemana(mes,cod,k));delete v.replica;return [k,v];});
     faltantes.forEach(([k,v])=>{r.semanas[k]=v;});
     return r.semanas[dom];
   }
@@ -1169,6 +1169,85 @@ window.nav=function(id){
     else {const [a,m]=mes.split('-').map(Number),anterior=iso(new Date(a,m-2,1,12)).slice(0,7),ws=semanasDoMes(anterior);ant=ST.mensal[anterior]?.[cod]?metaSemana(anterior,cod,iso(ws.at(-1)[0])):metaSemana(mes,cod,dom);}
     const v=clone(ant), r=editarSemana(mes,cod,dom);
     r.cfg=clone(v.cfg);r.alm=v.alm;if(v.almApoio!=null)r.almApoio=v.almApoio;else delete r.almApoio;
+  }
+  // Uma réplica é uma fotografia independente no registro semanal versionado.
+  // Sem réplica, as edições antigas continuam exatamente onde estavam.
+  const ultimaReplica=new Map();
+  function edicoesSemana(mes,cod,dom){
+    const copia=metaMes(mes,cod).semanas?.[dom]?.replica;
+    if(copia)return copia;
+    const p=`${mes}|${cod}|${dom}|`, ret={ovr:{},ext:{}};
+    for(const tipo of ['ovr','ext']) Object.entries(ST[tipo]).forEach(([k,v])=>{if(k.startsWith(p))ret[tipo][k.slice(p.length)]=clone(v);});
+    return ret;
+  }
+  function edicaoCelula(tipo,key){
+    const [mes,cod,dom,id,dia]=key.split('|'), replica=metaMes(mes,cod).semanas?.[dom]?.replica;
+    return replica?replica[tipo]?.[`${id}|${dia}`]:ST[tipo][key];
+  }
+  function gravarCelula(tipo,key,valor){
+    const [mes,cod,dom,id,dia]=key.split('|'), replica=metaMes(mes,cod).semanas?.[dom]?.replica;
+    const alvo=replica?(replica[tipo]||(replica[tipo]={})):ST[tipo], k=replica?`${id}|${dia}`:key;
+    if(valor===undefined)delete alvo[k];else alvo[k]=clone(valor);
+  }
+  function limparEdicoesSemana(mes,cod,dom){
+    const replica=metaMes(mes,cod).semanas?.[dom]?.replica;
+    if(replica){replica.ovr={};replica.ext={};return;}
+    const p=`${mes}|${cod}|${dom}|`;[ST.ovr,ST.ext].forEach(o=>Object.keys(o).forEach(k=>{if(k.startsWith(p))delete o[k];}));
+  }
+  // A próxima semana é o próximo domingo cronológico; mês e loja permanecem isolados.
+  function destinosReplica(mes,dom,modo){
+    const semanas=semanasDoMes(mes), idx=semanas.findIndex(ds=>iso(ds[0])===dom);
+    if(idx<0)return [];
+    const item=(m,ds,i)=>({mes:m,dom:iso(ds[0]),dias:ds,indice:i});
+    if(modo==='mes')return semanas.map((ds,i)=>item(mes,ds,i)).filter(x=>x.dom!==dom);
+    if(modo==='restante')return semanas.slice(idx+1).map((ds,i)=>item(mes,ds,idx+1+i));
+    if(idx+1<semanas.length)return [item(mes,semanas[idx+1],idx+1)];
+    const dt=new Date(dom+'T12:00:00');dt.setDate(dt.getDate()+7);
+    // A próxima semana é o próximo domingo cronológico, sem repetir a mesma data em dois meses.
+    for(const novo of mesesVisiveis()){
+      if(novo===mes)continue;
+      const ns=semanasDoMes(novo), j=ns.findIndex(ds=>iso(ds[0])===iso(dt));
+      if(j>=0)return [item(novo,ns[j],j)];
+    }
+    return [];
+  }
+  function copiarEscalaCompleta(mes,cod,dom,destinos){
+    const loja=porCod[cod], ds=semanasDoMes(mes).find(x=>iso(x[0])===dom);
+    if(!loja||!ds||!destinos.length)throw new Error('Semana ou destino inválido.');
+    const src=montarSemana(mes,loja,ds,0,new Map()).weeks[0];
+    if(!src)throw new Error('Corrija os horários da semana de origem antes de replicar.');
+    const origem=metaMes(mes,cod), cab=clone(metaSemana(mes,cod,dom));delete cab.replica;
+    const apoio=clone(apSlots(cod,mes)), pausas=clone(origem.apoioPausas||{});
+    // A origem nunca é alterada. Cada destino recebe cópias próprias; datas especiais e
+    // ausências ficam no calendário em que foram cadastradas, sem projetá-las a outras datas.
+    for(const alvo of destinos){
+      const m=alvo.mes,d=alvo.dom;
+      if(m===mes&&d===dom)continue;
+      const r=metaMes(m,cod), ed=clone(edicoesSemana(m,cod,d));
+      const w=editarSemana(m,cod,d);
+      w.cfg=clone(cab.cfg);w.alm=cab.alm;
+      if(cab.almApoio!=null)w.almApoio=cab.almApoio;else delete w.almApoio;
+      for(let i=0;i<7;i++){
+        const dia=ORDEM[i], de=iso(ds[i]), para=iso(alvo.dias[i]);
+        // Não replicar feriados, exceções de abertura/fechamento ou eventos datados.
+        if(ESPECIAIS[de]||ESPECIAIS[para]||origem.dias?.[de]||r.dias?.[para])continue;
+        for(const co of src.colabs){
+          if(co.aus?.[dia]||ausenciaEm(m,cod,co.id,para))continue;
+          const k=`${co.id}|${dia}`, p=co.place[dia], trab=!!p&&(co.work.has(dia)||co.xd?.has(dia));
+          ed.ovr[k]=trab?'trab':'folga';
+          if(trab)ed.ext[k]=[p.start,p.end];else delete ed.ext[k];
+        }
+        // Dias e pausas dos apoios são ajustáveis e remapeados para a data de destino.
+        for(let ai=0;ai<3;ai++){
+          const v=apoio[ai]?.dias?.[de], atual=apSlots(cod,m)[ai]?.dias?.[para];
+          if(v===undefined&&atual===undefined)continue;
+          const a=apSlotW(cod,ai,m), ad=a.dias||(a.dias={}), ap=(r.apoioPausas[ai]||(r.apoioPausas[ai]={}));
+          if(v===undefined){delete ad[para];delete ap[para];}
+          else{ad[para]=clone(v);if(pausas[ai]?.[de])ap[para]=clone(pausas[ai][de]);else delete ap[para];}
+        }
+      }
+      w.replica={ovr:ed.ovr,ext:ed.ext};
+    }
   }
   const diasMes=(cod,mes=MES)=>{const r=metaMes(mes,cod);return r.dias||(r.dias={});};
   const limiteMes=mes=>{const[a,m]=mes.split('-').map(Number);return [mes+'-01',iso(new Date(a,m,0,12))];};
@@ -1349,7 +1428,7 @@ window.nav=function(id){
         ORDEM.forEach(d=>{ if(!winR[d])return; if(d==='DOM'){ if(ws.has(id))work.add(d); return; } if(!(fol[id]||[]).includes(d))work.add(d); });
         return {id,ger:id===1,rank:rankOf(id),work,autoDias:work.size,alvo:alvoDe(id,work)}; });
       const pre=`${mes}|${l.cod}|${dom}|`;
-      colabs.forEach(co=>ORDEM.forEach(d=>{ const v=ST.ovr[`${pre}${co.id}|${d}`]; if(!v)return;
+      colabs.forEach(co=>ORDEM.forEach(d=>{ const v=edicaoCelula('ovr',`${pre}${co.id}|${d}`); if(!v)return;
         if(v==='trab'){ if(winR[d])co.work.add(d); } else co.work.delete(d); }));
       const apo={}; dias.forEach((dt,i)=>{ const As=apSlots(l.cod,mes).flatMap((a,ai)=>{const A=(a.dias||{})[iso(dt)];return Array.isArray(A)?jornadaApoio(l.cod,ai,iso(dt),A,mes).segmentos.map(H=>Object.assign(H,{apoId:ai})):[];}); if(As.length) apo[ORDEM[i]]=As; });   // apoio não conta durante o intervalo
       const issues=processa(colabs,winR,m,T,lab,apo);
@@ -1366,18 +1445,19 @@ window.nav=function(id){
           if(timeX[d]){ let x=Math.min(timeX[d],MAX_DIA_EXT-(en-st));   // aumento do time só no espaço que sobra até 12h
             const e2=Math.min(F[1],en+x); x-=e2-en; en=e2; st=Math.max(F[0],st-x); }   // estica o fim; o que não couber, o começo
           co.pre[d]={start:st,end:en};
-          const e=ST.ext[`${pre}${co.id}|${d}`]; if(e){ st=Math.max(F[0],e[0]); en=Math.min(F[1],Math.max(st+15,e[1])); teto(); }   // horário editado pela gerente (aumenta ou encurta)
+          const e=edicaoCelula('ext',`${pre}${co.id}|${d}`); if(e){ st=Math.max(F[0],e[0]); en=Math.min(F[1],Math.max(st+15,e[1])); teto(); }   // horário editado pela gerente (aumenta ou encurta)
           const add=(en-st)-(p.end-p.start); if(!add&&st===p.start)return;
           co.orig[d]={start:p.start,end:p.end}; co.place[d]={start:st,end:en}; co.total+=add;
           if(add>0){ co.ext[d]=true; co.extra+=add; } else if(add<0){ co.cut[d]=true; co.menos-=add; } }); });
       // dia extra: só trabalha quem a supervisora escalar; faz o horário da loja (até 12h) como aumento, sem mexer nos outros dias
       ORDEM.forEach(d=>{ const X=extraR[d]; if(!X)return;
-        const quem=colabs.filter(co=>ST.ovr[`${pre}${co.id}|${d}`]==='trab');
+        const quem=colabs.filter(co=>edicaoCelula('ovr',`${pre}${co.id}|${d}`)==='trab');
         if(quem.length+contarApoios(apo[d])<m) issues.push(`${lab[d]}: loja aberta (dia extra) com ${quem.length} pessoa(s)${apo[d]?` + ${contarApoios(apo[d])} apoio`:''} — marque quem trabalha (mínimo ${m}).`);
         quem.forEach(co=>{ const L=Math.min(X[1]-X[0],MAX_DIA_EXT), r=Math.min(co.rank||0,T-1), st=(T>1&&r>=T-1)?X[1]-L:X[0];
           (co.xd||(co.xd=new Set())).add(d); co.place[d]={start:st,end:st+L}; co.tier[d]=r; co.ext[d]=true; co.extra+=L; co.total+=L; }); });
       const wk={mes,cod:l.cod,cfg:c,alm:almSemana(mes,l.cod,dom),w,dom,pre,dias,winR,full,timeX,extraR,apo,fechadoPor,lab,ws,T,colabs,issues};
-      removerAusentes(mes,l.cod,wk); weeks.push(wk);
+      removerAusentes(mes,l.cod,wk); if(metaMes(mes,l.cod).semanas?.[dom]?.replica){wk.ws=new Set(colabs.filter(co=>co.work.has('DOM')||co.xd?.has('DOM')).map(co=>co.id));}
+      weeks.push(wk);
     }
     const expl=[];
     if(c.sun && T>1){ const wsN=q=>Math.ceil(q/2), minDia=q=>Math.floor((3*q-wsN(q))/4);
@@ -1425,7 +1505,7 @@ window.nav=function(id){
     if(co.aus&&co.aus[d])return `<td><span class="cell-aus ${co.aus[d].tipo}" title="${esc(nomeAusencia(co.aus[d]))}: ${co.aus[d].inicio} a ${co.aus[d].fim}">${nomeAusencia(co.aus[d])}</span></td>`;
     const jan=wk.winR[d]||wk.extraR[d], xtra=!!wk.extraR[d];
     if(!jan) return `<td class="${fora.trim()}">${wk.fechadoPor[d]==='fer'?'<span class="cell-fer">Feriado</span>':'<span class="cell-fech">Fechado</span>'}</td>`;
-    const key=`${wk.pre}${co.id}|${d}`, mk=ST.ovr[key]?'<span class="ovr-mk">✎</span>':'';
+    const key=`${wk.pre}${co.id}|${d}`, mk=edicaoCelula('ovr',key)?'<span class="ovr-mk">✎</span>':'';
     const rot=`${co.ger?'Gerente':'C'+co.id} · ${wk.lab[d]}${xtra?' (dia extra)':''}`, wn=wk.full[d]||jan;
     const attr=`class="cell-edit${fora}" data-mcell="${key}" data-rot="${rot}" data-wi="${wn[0]}" data-wf="${wn[1]}"${xtra?' data-extra="1"':''}`;
     if(!co.work.has(d)&&!(co.xd&&co.xd.has(d))) return `<td ${attr} data-estado="folga" title="Clique para editar o dia"><span class="cell-folga">Folga${mk}</span></td>`;
@@ -1474,7 +1554,7 @@ window.nav=function(id){
   function controles(mes,l,c,week){
     const dom=week.dom;
     const tm=(r,i)=>r?hhmm(r[i]):(i?'13:00':'09:00'), mm=+mes.split('-')[1];
-    const temEd=[...Object.keys(ST.ovr),...Object.keys(ST.ext)].some(k=>k.startsWith(`${mes}|${l.cod}|${dom}|`));
+    const ed=edicoesSemana(mes,l.cod,dom), temEd=Object.keys(ed.ovr).length||Object.keys(ed.ext).length;
     let h=`<div class="esc-cfg" data-wcfg="${dom}">
       <label>👥 Colaboradores <input type="number" min="1" max="30" value="${c.n}" data-mk="n"></label>
       <label>🗓 Seg–Sex <input type="time" value="${tm(c.wd,0)}" data-mk="wd0"> – <input type="time" value="${tm(c.wd,1)}" data-mk="wd1"></label>
@@ -1484,6 +1564,7 @@ window.nav=function(id){
       <label class="alm-cfg" title="Almoço de quem trabalha mais de 6h no dia (CLT: de 1h a 2h). Não conta nas 42h.">🍽 Almoço <input type="time" min="01:00" max="02:00" step="300" value="${hhmm(almSemana(mes,l.cod,dom))}" data-alm="1"></label>
       <span class="alm-nota" style="font-size:10px;font-weight:700;color:var(--muted)">vale só para esta semana</span>
       <label class="alm-cfg">🍽 Almoço do apoio <input type="time" min="01:00" max="02:00" step="300" value="${hhmm(almApoioDe(l.cod,mes,dom))}" data-almap="1"></label>
+      <button type="button" class="esc-replicar" data-replicar-semana="1" ${week.err.length?'disabled':''}>Replicar escala</button>
       <button type="button" class="esc-limpar" data-copiar-semana="1" title="Copia apenas quadro, horários e duração do almoço; preserva os dias e as células desta semana">Copiar cabeçalho da semana anterior</button>
       ${temEd?`<button type="button" class="esc-limpar" data-mlimpar="1" title="Remover as edições manuais desta semana nesta loja">↺ Limpar edições</button>`:''}
     </div>`;
@@ -1507,6 +1588,7 @@ window.nav=function(id){
     let h=`<div class="esc-wrap" data-mcod="${l.cod}"><div class="esc-hdr"><span style="font-weight:900">${l.nome}</span><span class="sp sp-${l.sup}">${l.sup}</span>${c.sun?'<span class="esc-tag">🌞 DOM</span>':''}${l.nova?'<span class="esc-tag">🆕 loja nova</span>':''}
       <div class="tags"><span class="esc-tag">${NOMES_MES[mm-1].toUpperCase()}/${a}</span><span class="esc-tag">${c.n} colaboradores · semana ${SEMANA+1}</span></div></div>`;
     if(l.nova&&!(ST.mcfg[mes]&&ST.mcfg[mes][l.cod])) h+=`<div class="esc-msg info"><strong>🆕 Loja nova:</strong><span>começou com quadro e horários padrão${l.copia?' (iguais ao RODO)':''} — confira no topo da loja.</span></div>`;
+    h+=painelUltimaReplica(l.cod,r,mes);
     r.semanas.forEach((week,i)=>{
       h+=`<section class="semana-pane" data-semana-pane="${i}"${i===SEMANA?'':' hidden'}>`;
       const errs=week.weeks.some(wk=>wk.issues.some(it=>typeof it==='string'))?[...week.expl]:[], warns=[], pend=[];
@@ -1691,6 +1773,11 @@ window.nav=function(id){
     const wrap=tg.closest('[data-mcod]'); if(!wrap)return;
     if(!pronto)return;
     const cod=+wrap.dataset.mcod;
+    if(tg.closest('[data-desfazer-replica]')){desfazerReplica(cod,false);return;}
+    if(tg.closest('[data-confirmar-desfazer]')){desfazerReplica(cod,true);return;}
+    if(tg.closest('[data-cancelar-desfazer]')){const u=ultimaReplica.get(String(cod));if(u){delete u.confirmar;renderMes();}return;}
+    const replica=tg.closest('[data-replicar-semana]');
+    if(replica){ const dom=replica.closest('[data-wcfg]')?.dataset.wcfg;if(dom)abrirReplica(cod,dom);return; }
     const weeklyCopy=tg.closest('[data-copiar-semana]');
     if(weeklyCopy){ const dom=weeklyCopy.closest('[data-wcfg]')?.dataset.wcfg;
       if(dom){copiarSemanaAnterior(MES,cod,dom);salvar();renderMes();} return; }
@@ -1720,11 +1807,154 @@ window.nav=function(id){
         if(hr&&hr[1]<=hr[0]){ fechado=true; hr=null; }   // nada do horário cabe na janela desta loja
         reg[k]={...((prev.mun||src.mun)?{mun:true}:{}), fechado, hr, def:true}; });
       salvar(); renderMes(); return; }
-    if(tg.closest('[data-mlimpar]')){ const dom=tg.closest('[data-wcfg]')?.dataset.wcfg;if(!dom)return;const p=`${MES}|${cod}|${dom}|`; [ST.ovr,ST.ext].forEach(o=>Object.keys(o).forEach(k=>{if(k.startsWith(p))delete o[k];})); salvar(); renderMes(); return; }
+    if(tg.closest('[data-mlimpar]')){ const dom=tg.closest('[data-wcfg]')?.dataset.wcfg;if(!dom)return;limparEdicoesSemana(MES,cod,dom);salvar();renderMes();return; }
     const cell=tg.closest('[data-mcell]');
     if(cell) abrirPop(cell);
   });
 
+  // Prévia explícita do destino antes de gravar. Nenhuma alteração no abrir ou cancelar.
+  const replicaDialog=document.createElement('dialog');replicaDialog.className='replica-dialog';
+  replicaDialog.setAttribute('aria-labelledby','replica-titulo');document.body.appendChild(replicaDialog);
+  let replicaCtx=null;
+  const rotuloDestino=x=>`Semana ${x.indice+1} · ${ddmm(x.dias[0])} a ${ddmm(x.dias[6])}`;
+  function abrirReplica(cod,dom){
+    const ds=semanasDoMes(MES).find(x=>iso(x[0])===dom);
+    if(!ds||!porCod[cod]||!pronto)return;
+    replicaCtx={mes:MES,cod,dom,versao:canon(doLoja(cod)),escolhidas:new Set()};
+    replicaDialog.innerHTML=`<div class="replica-top"><h2 id="replica-titulo">Replicar escala</h2><button type="button" data-replica-cancel aria-label="Fechar">✕</button></div>
+      <p><strong>${esc(porCod[cod].nome)}</strong> · ${NOMES_MES[+MES.split('-')[1]-1]}/${MES.slice(0,4)}</p>
+      <fieldset><legend>Para onde deseja copiar?</legend>
+      ${[['proxima','Próxima semana'],['mes','Mês inteiro'],['escolher','Escolher semanas']].map(([v,t])=>`<label><input type="radio" name="replicar-modo" value="${v}" ${v==='proxima'&&destinosReplica(MES,dom,v).length?'checked':''} ${(v==='escolher'||destinosReplica(MES,dom,v).length)?'':'disabled'}> ${t}</label>`).join('')}
+      </fieldset><div class="replica-destinos" data-replica-destinos></div>
+      <p class="replica-nota">A cópia altera apenas as semanas indicadas, no mês mostrado. Feriados e ausências são preservados; as cópias continuam editáveis.</p>
+      <label class="replica-confirmacao"><input type="checkbox" data-replica-confirma> Confirmo substituir as escalas das semanas marcadas com “Recebe cópia”.</label>
+      <p class="replica-erro" role="alert" hidden></p><div class="replica-acoes"><button type="button" data-replica-cancel>Cancelar</button><button type="button" class="esc-replicar" data-replica-aplicar disabled>Replicar escala</button></div>`;
+    atualizarReplica();replicaCtx.versao=canon(doLoja(cod));replicaDialog.showModal();
+  }
+  function destinosEscolhidos(c,modo){
+    return modo==='escolher'?destinosReplica(c.mes,c.dom,'mes').filter(x=>c.escolhidas.has(x.dom)):destinosReplica(c.mes,c.dom,modo);
+  }
+  function atualizarReplica(){
+    const escolha=replicaDialog.querySelector('input[name="replicar-modo"]:checked:not(:disabled)'),c=replicaCtx;
+    if(!c)return;
+    const destinos=escolha?destinosEscolhidos(c,escolha.value):[];
+    const box=replicaDialog.querySelector('[data-replica-destinos]'), check=replicaDialog.querySelector('[data-replica-confirma]');
+    // Mostra TODAS as semanas da competência; a origem aparece no lugar correto.
+    // Próxima semana em outra competência é mostrada separadamente.
+    const todas=semanasDoMes(c.mes).map((dias,indice)=>({mes:c.mes,dom:iso(dias[0]),dias,indice}));
+    const chave=x=>x.mes+'|'+x.dom, selecionadas=new Set(destinos.map(chave));
+    const externas=destinos.filter(x=>x.mes!==c.mes);
+    const linha=x=>{
+      const origem=x.mes===c.mes&&x.dom===c.dom, copiar=selecionadas.has(chave(x));
+      const estado=origem?'origem':copiar?'destino':'intacta';
+      const status=origem?'Original · não muda':copiar?'Recebe cópia':'Sem alteração';
+      const seletor=escolha?.value==='escolher'&&!origem?`<input type="checkbox" data-escolher-replica="${x.dom}" aria-label="Copiar para Semana ${x.indice+1}" ${copiar?'checked':''}>`:'';
+      return `<li class="replica-linha ${estado}" data-replica-semana="${x.dom}" data-replica-estado="${estado}"><label>${seletor}<span>${esc(rotuloDestino(x))}</span></label><span class="replica-status">${status}</span></li>`;
+    };
+    box.innerHTML=`<strong>${todas.length} semanas no mês · ${destinos.length} ${destinos.length===1?'cópia':'cópias'}</strong><ul>${todas.map(linha).join('')}</ul>${externas.length?`<div class="replica-mes">${NOMES_MES[+externas[0].mes.split('-')[1]-1]}/${externas[0].mes.slice(0,4)}</div><ul>${externas.map(linha).join('')}</ul>`:''}`;
+    replicaDialog.querySelector('[data-replica-aplicar]').disabled=!destinos.length||!check.checked;
+  }
+  replicaDialog.addEventListener('change',e=>{
+    if(e.target.dataset.escolherReplica){
+      const dom=e.target.dataset.escolherReplica;
+      if(e.target.checked)replicaCtx.escolhidas.add(dom);else replicaCtx.escolhidas.delete(dom);
+      replicaDialog.querySelector('[data-replica-confirma]').checked=false;atualizarReplica();
+      replicaDialog.querySelector(`[data-escolher-replica="${dom}"]`)?.focus();
+    }else{if(e.target.name==='replicar-modo')replicaDialog.querySelector('[data-replica-confirma]').checked=false;atualizarReplica();}
+  });
+  replicaDialog.addEventListener('click',e=>{
+    if(e.target.closest('[data-replica-cancel]')){replicaDialog.close();return;}
+    if(!e.target.closest('[data-replica-aplicar]'))return;
+    const c=replicaCtx,sel=replicaDialog.querySelector('input[name="replicar-modo"]:checked:not(:disabled)');
+    if(!c||!sel||!replicaDialog.querySelector('[data-replica-confirma]').checked)return;
+    const erro=replicaDialog.querySelector('.replica-erro');
+    if(!pronto||conflitosExtra.has(String(c.cod))||canon(doLoja(c.cod))!==c.versao){erro.textContent='A escala mudou enquanto esta janela estava aberta. Feche e confira antes de replicar.';erro.hidden=false;return;}
+    const destinos=destinosEscolhidos(c,sel.value);if(!destinos.length)return;
+    const antes=clone(doLoja(c.cod));
+    try{
+      // Materializa os cabeçalhos equivalentes antes de copiar. O desfazer pode
+      // restaurar os valores sem apagar chaves protegidas pelo gatilho do banco.
+      destinos.forEach(x=>editarSemana(x.mes,c.cod,x.dom));
+      const base=clone(doLoja(c.cod).mensal);
+      copiarEscalaCompleta(c.mes,c.cod,c.dom,destinos);
+      const posterior=clone(doLoja(c.cod).mensal);
+      const mudancas=diferencasReplica(base,posterior);
+      ultimaReplica.set(String(c.cod),{destinos,mudancas,origem:c.dom});
+    }
+    catch(err){poeLoja(c.cod,antes);erro.textContent=err.message;erro.hidden=false;return;}
+    replicaDialog.close();salvar();renderMes();
+  });
+  // Diferenças por caminho, não restauração da loja inteira. Arrays são
+  // tratados como valores para não reordenar registros dos apoios.
+  const igualReplica=(a,b)=>(a===undefined)===(b===undefined)&&canon(a)===canon(b);
+  function diferencasReplica(antes,depois,caminho=[],saida=[]){
+    if(igualReplica(antes,depois))return saida;
+    const obj=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
+    if((obj(antes)&&obj(depois))||(Array.isArray(antes)&&Array.isArray(depois)&&antes.length===depois.length)){
+      for(const k of new Set([...Object.keys(antes),...Object.keys(depois)]))
+        diferencasReplica(antes[k],depois[k],[...caminho,k],saida);
+    }else saida.push({caminho,antes:antes===undefined?undefined:clone(antes),depois:depois===undefined?undefined:clone(depois)});
+    return saida;
+  }
+  function lerCaminho(obj,path){return path.reduce((v,k)=>v?.[k],obj);}
+  function desfazerReplica(cod,confirmado){
+    const chave=String(cod),undo=ultimaReplica.get(chave);
+    if(!undo||!pronto||!porCod[cod])return;
+    const atual=clone(doLoja(cod)), mensal=atual.mensal;
+    if(conflitosExtra.has(chave)||undo.mudancas.some(x=>!igualReplica(lerCaminho(mensal,x.caminho),x.depois))){
+      delete undo.confirmar;undo.erro='Não é possível desfazer com segurança: uma das escalas copiadas mudou. Seus ajustes foram preservados.';
+      renderMes();return;
+    }
+    if(!confirmado){undo.confirmar=true;renderMes();return;}
+    if(!undo.confirmar)return;
+    for(const x of undo.mudancas){
+      const pai=lerCaminho(mensal,x.caminho.slice(0,-1)), k=x.caminho.at(-1);
+      if(x.antes===undefined)delete pai[k];else pai[k]=clone(x.antes);
+    }
+    // Somente os recursos versionados mudam; nomes, outras competências e lojas
+    // continuam intactos. O mesmo CAS rejeita alterações remotas simultâneas.
+    poeLoja(cod,atual);ultimaReplica.delete(chave);salvar();renderMes();
+    aviso('Última cópia desfeita. Acompanhe o status de salvamento.');
+  }
+  function painelUltimaReplica(cod,mesAtual,mes){
+    const undo=ultimaReplica.get(String(cod));
+    if(!undo)return '';
+    const semanas=new Map(), lojas=porCod[cod];
+    // Reutiliza o cálculo desta competência, sem recalcular outras lojas.
+    for(const w of mesAtual.semanas)semanas.set(mes+'|'+w.dom,w.weeks[0]||null);
+    const porDom=(preferido,dom)=>{
+      const comp=mesesVisiveis();
+      const m=[preferido,...comp.filter(v=>v!==preferido)].find(v=>semanasDoMes(v).some(ds=>iso(ds[0])===dom));
+      if(!m)return null;
+      const chave=m+'|'+dom;if(semanas.has(chave))return semanas.get(chave);
+      const dias=semanasDoMes(m),i=dias.findIndex(ds=>iso(ds[0])===dom);
+      const eraMes=Object.hasOwn(ST.mensal,m),eraLoja=Object.hasOwn(ST.mensal[m]||{},cod),anterior=eraLoja?clone(ST.mensal[m][cod]):null;
+      let wk;
+      try{wk=montarSemana(m,lojas,dias[i],i,new Map()).weeks[0]||null;}
+      finally{if(eraLoja)ST.mensal[m][cod]=anterior;else if(ST.mensal[m])delete ST.mensal[m][cod];if(!eraMes)delete ST.mensal[m];}
+      semanas.set(chave,wk);return wk;
+    };
+    const dataAdj=(dom,n)=>{const d=new Date(dom+'T12:00:00');d.setDate(d.getDate()+n);return iso(d);};
+    const domTrabalha=w=>new Set((w?.colabs||[]).filter(co=>co.place.DOM&&(co.work.has('DOM')||co.xd?.has('DOM'))).map(co=>co.id));
+    const revisoes=undo.destinos.flatMap(x=>{
+      const w=porDom(x.mes,x.dom);if(!w)return [{x,itens:['Horário inválido: confira o cabeçalho.']}];
+      const itens=[],min=w.cfg.n>4?2:1;let diasCobertura=0;
+      for(const d of ORDEM){
+        const aberto=w.full[d]||w.extraR[d]||w.winR[d];if(!aberto)continue;
+        const seg=w.colabs.filter(co=>co.place[d]&&(co.work.has(d)||co.xd?.has(d))).map(co=>[co.place[d].start,co.place[d].end]).concat(w.apo[d]||[]);
+        const pontos=[...new Set([...aberto,...seg.flat().filter(t=>t>aberto[0]&&t<aberto[1])])].sort((a,b)=>a-b);
+        if(pontos.slice(0,-1).some(t=>seg.filter(H=>H[0]<=t&&H[1]>t).length<min))diasCobertura++;
+      }
+      if(diasCobertura)itens.push(`Cobertura abaixo do mínimo em ${diasCobertura} ${diasCobertura===1?'dia':'dias'}.`);
+      const carga=w.colabs.filter(co=>Math.abs(co.total-co.alvo)>1).length;
+      if(carga)itens.push(`${carga} ${carga===1?'pessoa com carga':'pessoas com carga'} diferente da meta semanal.`);
+      const atuais=domTrabalha(w),adj=[domTrabalha(porDom(x.mes,dataAdj(x.dom,-7))),domTrabalha(porDom(x.mes,dataAdj(x.dom,7)))];
+      const domingos=[...atuais].filter(id=>adj.some(a=>a.has(id))).length;
+      if(domingos)itens.push(`${domingos} ${domingos===1?'pessoa trabalha':'pessoas trabalham'} em domingos consecutivos.`);
+      return itens.length?[{x,itens}]:[];
+    });
+    return `<div class="replica-resultado" data-replica-resultado><div class="replica-resultado-top"><strong>Última cópia: ${undo.destinos.length} ${undo.destinos.length===1?'semana':'semanas'}</strong><button type="button" class="replica-desfazer" data-desfazer-replica>Desfazer última cópia</button></div>${undo.confirmar?`<div class="replica-restaurar"><p>Restaurar as escalas anteriores à cópia? As outras alterações serão mantidas.</p><button type="button" class="replica-desfazer" data-cancelar-desfazer>Cancelar</button> <button type="button" class="esc-replicar" data-confirmar-desfazer>Confirmar</button></div>`: ''}${undo.erro?`<p class="replica-erro" role="alert">${esc(undo.erro)}</p>`:''}${revisoes.length?`<details open><summary>${revisoes.length} ${revisoes.length===1?'semana precisa':'semanas precisam'} de revisão</summary><ul>${revisoes.map(({x,itens})=>`<li><b>${esc(rotuloDestino(x))}</b>: ${itens.map(esc).join(' ')}</li>`).join('')}</ul></details>`:'<small>Sem alertas de cobertura, carga ou domingos nas semanas copiadas.</small>'}<small>Desfazer disponível nesta sessão. Confira o status de salvamento.</small></div>`;
+  }
   // ── mini-menu do dia: folga/trabalho, aumentar horário, voltar ao automático ──
   const popEl=document.createElement('div'); popEl.className='m-pop'; popEl.hidden=true; document.body.appendChild(popEl);
   function fecharPop(){ const p=document.querySelector('.m-pop'); if(p&&!p.hidden){ p.hidden=true; p.innerHTML=''; } }
@@ -1736,7 +1966,7 @@ window.nav=function(id){
       <label>Chega <input type="time" data-pi value="${hhmm(+d.ji)}"></label>
       <label>Sai <input type="time" data-pf value="${hhmm(+d.jf)}"></label>
       <button type="button" class="m-pop-ok" data-pop="ext">Aplicar horário</button><div class="m-pop-err" hidden></div></div>`;
-    if(ST.ovr[key]||ST.ext[key]) h+=`<button type="button" data-pop="auto">Voltar ao automático</button>`;
+    if(edicaoCelula('ovr',key)||edicaoCelula('ext',key)) h+=`<button type="button" data-pop="auto">Voltar ao automático</button>`;
     popEl.innerHTML=h; popEl.querySelector('.m-pop-h').textContent=d.rot;
     Object.assign(popEl.dataset,{key,oi:d.oi||'',of:d.of||'',wi:d.wi,wf:d.wf,ji:d.ji||'',jf:d.jf||'',tier:d.tier||'0',alm:d.alm||'60'});
     posicionar(cell);
@@ -1853,7 +2083,7 @@ window.nav=function(id){
       else if(act==='desmun'||act==='normal') delete regs[k];
       else if(act==='todos'||act==='ninguem'){   // dia extra: escala ou tira todo o time de uma vez
         const dt=new Date(k+'T12:00:00'), dSem=ORDEM[dt.getDay()], dom=iso(new Date(dt.getFullYear(),dt.getMonth(),dt.getDate()-dt.getDay(),12));
-        for(let id=1; id<=cfgSemana(MES,porCod[cod],dom).n; id++){ const key=`${MES}|${cod}|${dom}|${id}|${dSem}`; if(act==='todos') ST.ovr[key]='trab'; else delete ST.ovr[key]; } }
+        for(let id=1; id<=cfgSemana(MES,porCod[cod],dom).n; id++){ const key=`${MES}|${cod}|${dom}|${id}|${dSem}`; gravarCelula('ovr',key,act==='todos'?'trab':undefined); } }
       else if(act==='time'){ const x=+popEl.querySelector('[data-dt]').value; const nv={...prev}; if(x) nv.time=x; else delete nv.time; regs[k]=nv; }
       else { const a=toMin(popEl.querySelector('[data-da]').value||'x'), f=toMin(popEl.querySelector('[data-df]').value||'x');
         if(isNaN(a)||isNaN(f)||f<=a){ const er=popEl.querySelector('.m-pop-err'); er.textContent='O fechamento precisa ser depois da abertura.'; er.hidden=false; return; }
@@ -1861,9 +2091,9 @@ window.nav=function(id){
       salvar(); renderMes(); return; }
     const b=e.target.closest('[data-pop]'); if(!b)return;
     const P=popEl.dataset, key=P.key, act=b.dataset.pop;
-    if(act==='folga'){ ST.ovr[key]='folga'; delete ST.ext[key]; }
-    else if(act==='trab') ST.ovr[key]='trab';
-    else if(act==='auto'){ delete ST.ovr[key]; delete ST.ext[key]; }
+    if(act==='folga'){ gravarCelula('ovr',key,'folga');gravarCelula('ext',key,undefined); }
+    else if(act==='trab') gravarCelula('ovr',key,'trab');
+    else if(act==='auto'){ gravarCelula('ovr',key,undefined);gravarCelula('ext',key,undefined); }
     else { const i=toMin(popEl.querySelector('[data-pi]').value||'x'), f=toMin(popEl.querySelector('[data-pf]').value||'x'), wi=+P.wi, wf=+P.wf;
       const A=+P.alm||60, Lp=f-i, L=Lp>=A+361?Lp-A:Lp>=256?Math.min(Lp-15,360):Math.min(Lp,240);   // tira o intervalo: o que sobra é hora trabalhada
       const msg=(isNaN(i)||isNaN(f))?'Preencha a chegada e a saída.'
@@ -1872,7 +2102,7 @@ window.nav=function(id){
         :(i===+P.ji&&f===+P.jf)?'Escolha um horário diferente do atual.'
         :(L>MAX_DIA_EXT)?'Máximo de 12h trabalhadas no dia (8h + 2h de banco de horas + 2h de hora extra).':'';
       if(msg){ const er=popEl.querySelector('.m-pop-err'); er.textContent=msg; er.hidden=false; return; }
-      ST.ext[key]=(+P.tier===0)?[i,i+L]:[f-L,f]; }   // T1: intervalo no fim; demais: no começo
+      gravarCelula('ext',key,(+P.tier===0)?[i,i+L]:[f-L,f]); }   // T1: intervalo no fim; demais: no começo
     salvar(); renderMes(); });
   document.addEventListener('keydown',e=>{ if(e.key==='Escape') fecharPop(); });
 

@@ -218,6 +218,12 @@ th.dz-click:hover{filter:brightness(.93)}
 .m-pop .m-pop-fol{color:#C62828;border-color:#F5C2C0;background:#FDECEA}
 .esc-limpar{margin-left:auto;background:#fff;border:1px solid var(--border);color:var(--azul);font-family:Nunito;font-weight:800;font-size:11px;padding:4px 10px;border-radius:5px;cursor:pointer}
 .esc-limpar:hover{background:var(--azul-bg)}
+.esc-replicar{background:#1A4A8A;color:#fff;border:1px solid #1A4A8A;border-radius:6px;padding:7px 13px;font-family:Nunito,sans-serif;font-weight:800;font-size:12px;cursor:pointer}
+.esc-replicar:hover:not(:disabled){background:#123867}.esc-replicar:disabled{opacity:.48;cursor:not-allowed}
+.replica-dialog{width:min(455px,calc(100vw - 32px));max-height:90vh;overflow:auto;border:0;border-radius:14px;box-shadow:0 16px 60px #0a254655;padding:21px;background:#fff;color:#183b60;color-scheme:light;font:14px Nunito,sans-serif}
+.replica-dialog::backdrop{background:#0a203980}.replica-top{display:flex;align-items:center;justify-content:space-between;gap:14px}.replica-top h2{font-size:20px;margin:0}.replica-top button,.replica-acoes>button:not(.esc-replicar){border:1px solid #d5e0ee;background:white;border-radius:6px;padding:7px 11px;cursor:pointer;color:#1A4A8A;font-weight:800}
+.replica-dialog p{margin:10px 0;line-height:1.4}.replica-dialog fieldset{display:flex;flex-wrap:wrap;gap:12px;border:0;padding:0;margin:14px 0}.replica-dialog legend{font-weight:800;margin-bottom:8px}.replica-dialog label{display:flex;align-items:start;gap:7px;cursor:pointer}.replica-destinos{border-radius:8px;background:#f1f5f9;padding:10px 12px}.replica-destinos ul{margin:5px 0 0 0;padding:0;list-style:none;line-height:1.65}.replica-alerta{color:#9b5b09;font-size:12px}.replica-nota{font-size:13px;color:#53657b}.replica-confirmacao{padding:9px 0;font-weight:700}.replica-acoes{display:flex;justify-content:flex-end;gap:8px;margin-top:12px}.replica-linha{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid #dbe4ef}.replica-linha:last-child{border-bottom:0}.replica-status{font-size:11px;font-weight:800;text-align:right;white-space:nowrap}.replica-linha.origem .replica-status{color:#1a4a8a}.replica-linha.destino .replica-status{color:#176749}.replica-linha.intacta .replica-status{color:#64748b}.replica-mes{margin-top:12px;font-weight:800}.replica-erro{color:#b91c1c;font-weight:700}.replica-linha label{align-items:center;flex:1}.replica-resultado{margin:10px 14px;padding:10px 12px;border:1px solid #d5e0ee;border-radius:8px;background:#f4f8fc;color:#183b60;font-size:13px}.replica-resultado-top{display:flex;align-items:center;justify-content:space-between;gap:10px}.replica-resultado small{display:block;color:#53657b;margin-top:5px}.replica-resultado details{margin-top:8px}.replica-resultado summary{cursor:pointer;color:#824500;font-weight:800}.replica-resultado ul{margin:5px 0 4px 20px;padding:0}.replica-desfazer{border:1px solid #1a4a8a;background:#fff;color:#1a4a8a;border-radius:5px;font:800 12px Nunito,sans-serif;padding:6px 10px;cursor:pointer}
+
 
 .cell-aus{display:block;padding:9px 4px;border-radius:5px;font-weight:800;text-align:center}.cell-aus.ferias{background:#e0e7ff;color:#3730a3}.cell-aus.banco{background:#fef3c7;color:#92400e}.aus-badge{display:block;font-size:10px;color:#6d28d9}.aus-item{margin:8px 0;padding:6px;background:#f0f4ff;border-radius:4px}.m-pop{max-height:calc(100vh - 24px);overflow-y:auto}.m-pop input[type=date]{max-width:150px}
 .day-heat-btn{border:1px solid currentColor;border-radius:4px;background:transparent;color:inherit;font:inherit;font-weight:900;cursor:pointer;padding:2px 5px;white-space:nowrap}
@@ -528,7 +534,7 @@ html:not([data-escala-autorizada]) body{
   </section>
 </dialog>
 <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
-<script defer src="./escala-app.js?v=horarios-semanais-4"></script>
+<script defer src="./escala-app.js?v=replicar-semana-6"></script>
 <script defer src="./acesso-microsoft.js?v=7574e9b"></script>
 </body>
 </html><div id="p4" class="panel">
